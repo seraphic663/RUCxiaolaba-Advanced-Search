@@ -22,6 +22,23 @@ from crawler.cookie_pool import COOKIE_KINDS, CookieLaneSpec, load_cookie_pool_s
 from crawler.id_ledger import ledger_state, set_ledger_state
 from crawler.lock import database_write_lock
 from crawler.manual_quota import exclusive_control_lock
+from jobs.scheduler_utils import (
+    OVERDUE_JOB_PRIORITY,
+    _clock_minute,
+    _clock_window_minute,
+    classify_error,
+    env_float,
+    env_int,
+    env_iso_dates,
+    env_nonnegative_int,
+    job_budget_kind,
+    next_job_run,
+    parse_release_steps,
+    planned_job_calls,
+    quota_key,
+    replace_arg,
+    select_next_job,
+)
 from storage.crawler_metrics import (
     format_crawler_pool_snapshot_log,
     metrics_path_for_db,
@@ -67,43 +84,6 @@ HEARTBEAT_PATH = Path(
         str(Path(DB_PATH).with_name(".crawler_scheduler_heartbeat.json")),
     )
 )
-
-
-def env_int(name: str, default: int) -> int:
-    try:
-        return max(1, int(os.environ.get(name, default)))
-    except ValueError:
-        return default
-
-
-def env_nonnegative_int(name: str, default: int) -> int:
-    try:
-        return max(0, int(os.environ.get(name, default)))
-    except ValueError:
-        return default
-
-
-def env_float(name: str, default: float) -> float:
-    try:
-        return max(0.0, float(os.environ.get(name, default)))
-    except ValueError:
-        return default
-
-
-def env_iso_dates(name: str) -> frozenset[str]:
-    dates: set[str] = set()
-    for raw_value in os.environ.get(name, "").split(","):
-        value = raw_value.strip()
-        if not value:
-            continue
-        try:
-            dates.add(datetime.strptime(value, "%Y-%m-%d").date().isoformat())
-        except ValueError:
-            print(
-                f"[scheduler] ignore invalid {name} date={value!r}",
-                flush=True,
-            )
-    return frozenset(dates)
 
 
 NEW_INTERVAL = env_int("CRAWLER_NEW_INTERVAL", 8 * 60 * 60)
@@ -630,14 +610,6 @@ class ActiveListRound:
     since: str
 
 
-OVERDUE_JOB_PRIORITY = {
-    "bootstrap_new": 0,
-    "trickle_fill": 0,
-    "trickle_fill_history": 3,
-    "discover_new": 1,
-    "discover_active": 2,
-}
-
 MONITOR_LIST1_SEED_KEY = "monitor_list1_seed_complete"
 PIPELINE_PHASE_KEY = "crawler_pipeline_phase"
 PIPELINE_PHASE_BOOTSTRAP = "bootstrap"
@@ -672,39 +644,6 @@ def next_beijing_reset() -> datetime:
         datetime.min.time(),
         tzinfo=CHINA_TZ,
     ) + timedelta(minutes=RESET_GRACE_MINUTES)
-
-
-def parse_release_steps(text: str) -> list[tuple[int, float]]:
-    steps: list[tuple[int, float]] = []
-    for chunk in text.split(","):
-        item = chunk.strip()
-        if not item:
-            continue
-        if "=" in item:
-            time_part, value_part = item.split("=", 1)
-        elif ":" in item:
-            time_part, value_part = item.split(":", 1)
-        else:
-            continue
-        try:
-            if ":" in time_part:
-                hour_text, minute_text = time_part.split(":", 1)
-                minutes = int(hour_text) * 60 + int(minute_text)
-            else:
-                minutes = int(time_part) * 60
-            fraction = max(0.0, min(1.0, float(value_part)))
-        except ValueError:
-            continue
-        if 0 <= minutes < 24 * 60:
-            steps.append((minutes, fraction))
-    steps.sort(key=lambda pair: pair[0])
-    deduped: list[tuple[int, float]] = []
-    for minutes, fraction in steps:
-        if deduped and deduped[-1][0] == minutes:
-            deduped[-1] = (minutes, fraction)
-        else:
-            deduped.append((minutes, fraction))
-    return deduped
 
 
 def quota_release_steps() -> list[tuple[int, float]]:
@@ -1142,15 +1081,6 @@ def source_pacing_allowance(
     if anchor <= 0 or fraction >= 1.0:
         return total_budget
     return min(total_budget, max(1, int(anchor * fraction)))
-
-
-def classify_error(stderr: str) -> str:
-    text = stderr.lower()
-    if "rate_limited:" in text:
-        return "rate_limited"
-    if "cookie_expired" in text:
-        return "cookie_expired"
-    return ""
 
 
 def load_pause() -> dict:
@@ -1912,50 +1842,6 @@ def running_heartbeat(job: str):
         worker.join(timeout=max(1.0, HEARTBEAT_INTERVAL + 1.0))
 
 
-def select_next_job(next_run: dict[str, float], now: float, *, resume_active: bool = False) -> str:
-    """Prefer valuable overdue work; otherwise return the earliest future job."""
-    overdue = [name for name, due_at in next_run.items() if due_at <= now]
-    if resume_active and "discover_active" in overdue:
-        return "discover_new" if "discover_new" in overdue else "discover_active"
-    if overdue:
-        return min(
-            overdue,
-            key=lambda name: (
-                OVERDUE_JOB_PRIORITY.get(name, 100),
-                next_run[name],
-                name,
-            ),
-        )
-    return min(next_run, key=lambda name: (next_run[name], name))
-
-
-def next_job_run(started_at: float, finished_at: float, interval: float) -> float:
-    """Keep start-to-start cadence without replaying missed runs in a burst."""
-    return max(started_at + interval, finished_at + 1.0)
-
-
-def _clock_minute(value: str, default: int) -> int:
-    text = str(value or "").strip()
-    try:
-        if ":" in text:
-            hour, minute = text.split(":", 1)
-            result = int(hour) * 60 + int(minute)
-        else:
-            result = int(text) * 60
-    except (TypeError, ValueError):
-        return default
-    return max(0, min(23 * 60 + 59, result))
-
-
-def _clock_window_minute(value: str, default: int) -> int:
-    """Parse a window boundary, allowing ``24:00`` as the day end."""
-
-    text = str(value or "").strip()
-    if text in {"24", "24:00"}:
-        return 24 * 60
-    return _clock_minute(text, default)
-
-
 def detail_night_bounds() -> tuple[int, int]:
     start = _clock_minute(DETAIL_NIGHT_START, 4 * 60)
     end = _clock_minute(DETAIL_NIGHT_END, 6 * 60)
@@ -2112,16 +1998,6 @@ def next_detail_window_after_no_work(finished_at: float) -> float:
     return finished_at + max(60.0, (target - now).total_seconds())
 
 
-def replace_arg(args: list[str], flag: str, value: int | str) -> list[str]:
-    updated = list(args)
-    try:
-        index = updated.index(flag)
-    except ValueError:
-        return [*updated, flag, str(value)]
-    updated[index + 1] = str(value)
-    return updated
-
-
 def monitoring_since(
     name: str,
     *,
@@ -2174,26 +2050,6 @@ def monitoring_list_args(
     args = replace_arg(args, "--min-pages", min_pages)
     args = replace_arg(args, "--old-page-threshold", LIST_OLD_PAGE_THRESHOLD)
     return replace_arg(args, "--no-action-page-threshold", 1)
-
-
-def job_budget_kind(name: str) -> str:
-    if name in {"bootstrap_new", "discover_new"}:
-        return "new_list"
-    if name == "discover_active":
-        return "active_list"
-    if name in {"trickle_fill", "trickle_fill_history", "phase1"}:
-        return "detail"
-    return ""
-
-
-def planned_job_calls(name: str, args: list[str]) -> int:
-    if name in {"bootstrap_new", "discover_new", "discover_active"}:
-        return int(args[args.index("--max-pages") + 1])
-    if name in {"trickle_fill", "trickle_fill_history"}:
-        return int(args[args.index("--limit") + 1])
-    if name == "phase1":
-        return 0
-    return 0
 
 
 def remaining_budget(
@@ -2252,14 +2108,6 @@ def remaining_budget(
         - (lane_source_calls(quota, lane_id) if lane_id else quota_source_calls(quota)),
     )
     return min(lane_remaining, pacing_remaining)
-
-
-def quota_key(kind: str) -> str:
-    return {
-        "new_list": "new_list_calls",
-        "active_list": "active_list_calls",
-        "detail": "detail_calls",
-    }[kind]
 
 
 def quota_counter_snapshot(kind: str, lane_id: str = "") -> tuple[str, int]:
@@ -2596,8 +2444,7 @@ def phase1_delay() -> float:
     return max(60.0, PHASE1_INTERVAL - elapsed)
 
 
-def main() -> int:
-    global EVENING_LIST_RESERVE
+def _validate_startup_paths() -> None:
     if not Path(DB_PATH).exists():
         raise FileNotFoundError(DB_PATH)
     if str(COOKIE_POOL_PATH or "").strip():
@@ -2607,6 +2454,8 @@ def main() -> int:
     elif not Path(CONFIG_PATH).exists():
         raise FileNotFoundError(CONFIG_PATH)
 
+
+def _log_startup_quota() -> None:
     try:
         startup_quota = refresh_runtime_state()
         lane_budgets = ",".join(
@@ -2633,7 +2482,8 @@ def main() -> int:
             flush=True,
         )
 
-    now = time.monotonic()
+
+def _init_schedule(now: float) -> tuple[dict[str, float], dict[str, float]]:
     if TRICKLE_ENABLED:
         bootstrap_pending = not bootstrap_is_complete()
         phase = ensure_pipeline_phase()
@@ -2661,37 +2511,183 @@ def main() -> int:
             f"fresh_hours={TRICKLE_FRESH_COVERAGE_HOURS} ",
             flush=True,
         )
-    else:
-        next_run = {
-            # Avoid an extra full scan on every deployment. The two regular jobs
-            # remain staggered, but the first run also respects that cadence.
-            "new": now + NEW_INTERVAL / 2,
-            "refresh": now + REFRESH_INTERVAL,
-            "backfill": now + 6 * 60 * 60,
-            "phase1": now + phase1_delay(),
-        }
-        intervals = {
-            "new": NEW_INTERVAL,
-            "refresh": REFRESH_INTERVAL,
-            "backfill": BACKFILL_INTERVAL,
-            "phase1": PHASE1_INTERVAL,
-        }
+        return next_run, intervals
+
+    next_run = {
+        # Avoid an extra full scan on every deployment. The two regular jobs
+        # remain staggered, but the first run also respects that cadence.
+        "new": now + NEW_INTERVAL / 2,
+        "refresh": now + REFRESH_INTERVAL,
+        "backfill": now + 6 * 60 * 60,
+        "phase1": now + phase1_delay(),
+    }
+    intervals = {
+        "new": NEW_INTERVAL,
+        "refresh": REFRESH_INTERVAL,
+        "backfill": BACKFILL_INTERVAL,
+        "phase1": PHASE1_INTERVAL,
+    }
+    print(
+        "[scheduler] enabled "
+        f"new={NEW_INTERVAL}s refresh={REFRESH_INTERVAL}s "
+        f"backfill={BACKFILL_INTERVAL}s phase1={PHASE1_INTERVAL}s",
+        flush=True,
+    )
+    return next_run, intervals
+
+
+def _resolve_due_lane(
+    due: str,
+    active_round: ActiveListRound | None,
+) -> tuple[str, ActiveListRound | None]:
+    if due == "discover_active" and active_round is not None:
+        if active_round.lane_id and _lane_is_paused(active_round.lane_id):
+            fallback_lane = job_lane_id(due)
+            if fallback_lane and not _lane_is_paused(fallback_lane):
+                active_round = ActiveListRound(
+                    active_round.round_id,
+                    active_round.started_at,
+                    fallback_lane,
+                    active_round.task_date,
+                    active_round.since,
+                )
+        return active_round.lane_id, active_round
+    return job_lane_id(due), active_round
+
+
+def _handle_job_error_pause(due: str, result: JobResult) -> None:
+    if result.error_kind == "rate_limited":
+        handle_rate_limit(
+            job=due,
+            detail=result.stderr,
+            lane_id=result.lane_id,
+        )
+    elif result.error_kind == "cookie_expired":
+        save_pause(
+            reason="cookie_expired",
+            job=due,
+            seconds=COOKIE_ERROR_COOLDOWN,
+            detail=result.stderr,
+            lane_id=result.lane_id,
+        )
+
+
+def _handle_phase_transition(
+    due: str,
+    result: JobResult,
+    next_run: dict[str, float],
+    intervals: dict[str, float],
+) -> bool:
+    if due == "phase1" and result.succeeded:
+        PHASE1_MARKER.touch()
+    if (
+        due == "discover_new"
+        and result.succeeded
+        and result.source_calls > 0
+        and pipeline_phase() == PIPELINE_PHASE_LIST1_SEED
+    ):
+        set_pipeline_phase(PIPELINE_PHASE_DETAIL_BACKFILL)
+        sync_pipeline_jobs(
+            PIPELINE_PHASE_DETAIL_BACKFILL,
+            next_run,
+            intervals,
+            time.monotonic(),
+        )
         print(
-            "[scheduler] enabled "
-            f"new={NEW_INTERVAL}s refresh={REFRESH_INTERVAL}s "
-            f"backfill={BACKFILL_INTERVAL}s phase1={PHASE1_INTERVAL}s",
+            "[scheduler] list1 seed completed; detail backfill started",
             flush=True,
         )
+        save_heartbeat(
+            state="idle",
+            job=due,
+            detail="list1_seed_complete_detail_backfill",
+        )
+        return True
+    if (
+        due == "bootstrap_new"
+        and result.succeeded
+        and bootstrap_is_complete()
+    ):
+        set_pipeline_phase(PIPELINE_PHASE_DETAIL_BACKFILL)
+        sync_pipeline_jobs(
+            PIPELINE_PHASE_DETAIL_BACKFILL,
+            next_run,
+            intervals,
+            time.monotonic(),
+        )
+        save_heartbeat(
+            state="idle",
+            job=due,
+            detail="bootstrap_complete_detail_backfill",
+        )
+        return True
+    if (
+        due == "trickle_fill"
+        and result.succeeded
+        and pipeline_phase() == PIPELINE_PHASE_DETAIL_BACKFILL
+        and detail_backfill_is_complete()
+    ):
+        set_pipeline_phase(PIPELINE_PHASE_MONITORING)
+        sync_pipeline_jobs(
+            PIPELINE_PHASE_MONITORING,
+            next_run,
+            intervals,
+            time.monotonic(),
+        )
+        print(
+            "[scheduler] detail backfill completed; list1/list2 monitoring started",
+            flush=True,
+        )
+        save_heartbeat(
+            state="idle",
+            job=due,
+            detail="detail_backfill_complete_monitoring",
+        )
+        return True
+    return False
+
+
+def _compute_next_run(
+    due: str,
+    result: JobResult,
+    started_at: float,
+    finished_at: float,
+    intervals: dict[str, float],
+) -> float:
+    if (
+        result.error_kind in {"rate_limited", "cookie_expired"}
+        and _has_healthy_budget_for_job(due)
+    ):
+        return finished_at + 1.0
+    if due == "trickle_fill" and result.succeeded:
+        return (
+            next_detail_window_after_no_work(finished_at)
+            if result.source_calls <= 0
+            else next_detail_trickle_run(finished_at)
+        )
+    retry_delay = (
+        60 * 60
+        if due == "phase1" and not result.succeeded
+        else intervals[due]
+    )
+    return next_job_run(started_at, finished_at, retry_delay)
+
+
+def main() -> int:
+    global EVENING_LIST_RESERVE
+    _validate_startup_paths()
+    _log_startup_quota()
+    next_run, intervals = _init_schedule(time.monotonic())
 
     last_pause_log: dict[str, float] = {}
     active_round: ActiveListRound | None = None
     last_heartbeat = 0.0
-    last_metrics_snapshot = 0.0
     save_heartbeat(state="started")
     record_scheduler_metrics_snapshot(state="started")
     last_metrics_snapshot = time.monotonic()
     while True:
         now = time.monotonic()
+        phase = PIPELINE_PHASE_MONITORING
         if TRICKLE_ENABLED:
             phase = ensure_pipeline_phase()
             if not bootstrap_is_complete():
@@ -2703,26 +2699,13 @@ def main() -> int:
         if new_reserve < EVENING_LIST_RESERVE and "trickle_fill" in next_run:
             next_run["trickle_fill"] = min(next_run["trickle_fill"], now)
         EVENING_LIST_RESERVE = new_reserve
+
         due = select_next_job(next_run, now, resume_active=active_round is not None)
-        if due == "discover_active" and active_round is not None:
-            if active_round.lane_id and _lane_is_paused(active_round.lane_id):
-                fallback_lane = job_lane_id(due)
-                if fallback_lane and not _lane_is_paused(fallback_lane):
-                    active_round = ActiveListRound(
-                        active_round.round_id,
-                        active_round.started_at,
-                        fallback_lane,
-                        active_round.task_date,
-                        active_round.since,
-                    )
-            lane = active_round.lane_id
-        else:
-            lane = job_lane_id(due)
+        lane, active_round = _resolve_due_lane(due, active_round)
         pause = active_pause(lane)
         if pause:
             until_monotonic = now + max(1.0, float(pause["until"]) - now_wall())
-            last_logged = last_pause_log.get(due, 0.0)
-            if now - last_logged >= PAUSE_LOG_INTERVAL:
+            if now - last_pause_log.get(due, 0.0) >= PAUSE_LOG_INTERVAL:
                 print(
                     "[scheduler] paused "
                     f"reason={pause.get('reason')} due={due} "
@@ -2731,11 +2714,7 @@ def main() -> int:
                 )
                 last_pause_log[due] = now
             if now - last_heartbeat >= 60:
-                save_heartbeat(
-                    state="paused",
-                    job=due,
-                    detail=str(pause.get("reason") or ""),
-                )
+                save_heartbeat(state="paused", job=due, detail=str(pause.get("reason") or ""))
                 last_heartbeat = now
             if now - last_metrics_snapshot >= METRICS_SNAPSHOT_INTERVAL:
                 if record_scheduler_metrics_snapshot(
@@ -2753,6 +2732,7 @@ def main() -> int:
             if next_due > now:
                 time.sleep(min(max(1.0, next_due - now), 30))
             continue
+
         wait = next_run[due] - now
         if wait > 0:
             if now - last_heartbeat >= 60:
@@ -2763,6 +2743,7 @@ def main() -> int:
                     last_metrics_snapshot = now
             time.sleep(min(wait, 30))
             continue
+
         started_at = time.monotonic()
         last_heartbeat = started_at
         try:
@@ -2776,8 +2757,6 @@ def main() -> int:
                         )
                     result = run_job(due, active_round=active_round, list1_due_at=next_run["discover_new"])
                     if result.error_kind == "list1_due":
-                        # Both jobs are now due. Run list1 once, then resume
-                        # this round with its original cutoff, lane and budget.
                         print(f"[scheduler] yield discover_active for discover_new round={active_round.round_id}", flush=True)
                         continue
                     started_at = active_round.started_at
@@ -2787,87 +2766,8 @@ def main() -> int:
                         due,
                         list1_coverage=TRICKLE_ENABLED and due == "discover_new" and phase == PIPELINE_PHASE_MONITORING,
                     )
-            if result.error_kind == "rate_limited":
-                handle_rate_limit(
-                    job=due,
-                    detail=result.stderr,
-                    lane_id=result.lane_id,
-                )
-            elif result.error_kind == "cookie_expired":
-                save_pause(
-                    reason="cookie_expired",
-                    job=due,
-                    seconds=COOKIE_ERROR_COOLDOWN,
-                    detail=result.stderr,
-                    lane_id=result.lane_id,
-                )
-            if due == "phase1" and result.succeeded:
-                PHASE1_MARKER.touch()
-            if (
-                due == "discover_new"
-                and result.succeeded
-                and result.source_calls > 0
-                and pipeline_phase() == PIPELINE_PHASE_LIST1_SEED
-            ):
-                set_pipeline_phase(PIPELINE_PHASE_DETAIL_BACKFILL)
-                sync_pipeline_jobs(
-                    PIPELINE_PHASE_DETAIL_BACKFILL,
-                    next_run,
-                    intervals,
-                    time.monotonic(),
-                )
-                print(
-                    "[scheduler] list1 seed completed; detail backfill started",
-                    flush=True,
-                )
-                save_heartbeat(
-                    state="idle",
-                    job=due,
-                    detail="list1_seed_complete_detail_backfill",
-                )
-                last_heartbeat = time.monotonic()
-                continue
-            if (
-                due == "bootstrap_new"
-                and result.succeeded
-                and bootstrap_is_complete()
-            ):
-                set_pipeline_phase(PIPELINE_PHASE_DETAIL_BACKFILL)
-                sync_pipeline_jobs(
-                    PIPELINE_PHASE_DETAIL_BACKFILL,
-                    next_run,
-                    intervals,
-                    time.monotonic(),
-                )
-                save_heartbeat(
-                    state="idle",
-                    job=due,
-                    detail="bootstrap_complete_detail_backfill",
-                )
-                last_heartbeat = time.monotonic()
-                continue
-            if (
-                due == "trickle_fill"
-                and result.succeeded
-                and pipeline_phase() == PIPELINE_PHASE_DETAIL_BACKFILL
-                and detail_backfill_is_complete()
-            ):
-                set_pipeline_phase(PIPELINE_PHASE_MONITORING)
-                sync_pipeline_jobs(
-                    PIPELINE_PHASE_MONITORING,
-                    next_run,
-                    intervals,
-                    time.monotonic(),
-                )
-                print(
-                    "[scheduler] detail backfill completed; list1/list2 monitoring started",
-                    flush=True,
-                )
-                save_heartbeat(
-                    state="idle",
-                    job=due,
-                    detail="detail_backfill_complete_monitoring",
-                )
+            _handle_job_error_pause(due, result)
+            if _handle_phase_transition(due, result, next_run, intervals):
                 last_heartbeat = time.monotonic()
                 continue
             if result.deferred_until:
@@ -2875,17 +2775,9 @@ def main() -> int:
                     time.monotonic() + 1.0,
                     time.monotonic() + max(0.0, result.deferred_until - now_wall()),
                 )
-                save_heartbeat(
-                    state="idle",
-                    job=due,
-                    detail=result.stderr,
-                )
+                save_heartbeat(state="idle", job=due, detail=result.stderr)
                 last_heartbeat = time.monotonic()
-                if record_scheduler_metrics_snapshot(
-                    state="idle",
-                    job=due,
-                    detail=result.stderr,
-                ):
+                if record_scheduler_metrics_snapshot(state="idle", job=due, detail=result.stderr):
                     last_metrics_snapshot = last_heartbeat
                 continue
         except Exception as exc:
@@ -2901,33 +2793,13 @@ def main() -> int:
             else:
                 next_run[due] = time.monotonic() + 60
             continue
+
         finished_at = time.monotonic()
-        if (
-            result.error_kind in {"rate_limited", "cookie_expired"}
-            and _has_healthy_budget_for_job(due)
-        ):
-            next_run[due] = finished_at + 1.0
-        elif due == "trickle_fill" and result.succeeded:
-            next_run[due] = (
-                next_detail_window_after_no_work(finished_at)
-                if result.source_calls <= 0
-                else next_detail_trickle_run(finished_at)
-            )
-        else:
-            retry_delay = (
-                60 * 60
-                if due == "phase1" and not result.succeeded
-                else intervals[due]
-            )
-            next_run[due] = next_job_run(started_at, finished_at, retry_delay)
+        next_run[due] = _compute_next_run(due, result, started_at, finished_at, intervals)
         outcome = "succeeded" if result.succeeded else "failed"
         if result.succeeded and due in {"discover_new", "discover_active"}:
             outcome = "list_scan_finished"
-        save_heartbeat(
-            state="idle",
-            job=due,
-            detail=outcome,
-        )
+        save_heartbeat(state="idle", job=due, detail=outcome)
         last_heartbeat = finished_at
         last_metrics_snapshot = finished_at
 
