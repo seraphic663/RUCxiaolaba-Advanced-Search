@@ -249,3 +249,54 @@ def test_child_delayed_until_next_day_cannot_make_its_first_request(
     client.session.get.assert_not_called()
     assert client.request_count == 0
     assert scheduler.load_quota()["detail_calls"] == 0
+
+
+def test_rate_limit_pauses_only_that_lane_until_next_day_without_affecting_others(
+    three_lanes, monkeypatch,
+):
+    at = datetime.fromisoformat("2026-11-17T22:26:00+08:00")
+    monkeypatch.setattr(scheduler, "beijing_now", lambda: at)
+    monkeypatch.setattr(scheduler, "now_wall", lambda: at.timestamp())
+
+    pause = scheduler.handle_rate_limit(
+        job="trickle_fill",
+        detail="rate_limited:今天刷得太久了，休息一下吧～",
+        lane_id="old",
+    )
+    assert pause["reason"] == "rate_limited"
+    assert pause["lane_id"] == "old"
+    assert pause["until_text"] == "2026-11-18T00:05:00+08:00"
+    assert scheduler.active_pause("old")["reason"] == "rate_limited"
+    assert scheduler.active_pause("new") == {}
+    assert scheduler.active_pause("third") == {}
+    assert scheduler.job_lane_id("trickle_fill") in {"new", "third"}
+    assert scheduler._has_healthy_budget_for_job("trickle_fill") is True
+    assert scheduler.cookie_pool_budget("total", "new") == 600
+    assert scheduler.cookie_pool_budget("total", "old") == 600
+    assert scheduler.cookie_pool_budget("total", "third") == 600
+
+
+def test_paused_lane_with_remaining_budget_is_excluded_when_healthy_lanes_are_full(
+    three_lanes, monkeypatch,
+):
+    at = datetime.fromisoformat("2026-11-17T22:30:00+08:00")
+    monkeypatch.setattr(scheduler, "beijing_now", lambda: at)
+    monkeypatch.setattr(scheduler, "now_wall", lambda: at.timestamp())
+    quota = scheduler.load_quota()
+    quota["cookie_lanes"]["new"]["detail_calls"] = 600
+    quota["cookie_lanes"]["third"]["detail_calls"] = 600
+    quota["cookie_lanes"]["old"]["detail_calls"] = 565
+    quota["detail_calls"] = 1765
+    scheduler.save_quota(quota)
+
+    scheduler.handle_rate_limit(
+        job="trickle_fill",
+        detail="rate_limited:old",
+        lane_id="old",
+    )
+    assert scheduler.any_detail_window_remaining(scheduler.load_quota(), at) is False
+    assert scheduler.job_lane_id("trickle_fill") in {"new", "third"}
+    assert scheduler._has_healthy_budget_for_job("trickle_fill") is False
+    args, note = scheduler.prepare_job("trickle_fill")
+    assert args is None
+    assert note.startswith("quota_window_locked_until=")

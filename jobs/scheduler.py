@@ -290,8 +290,8 @@ RATE_LIMIT_RETRY_COOLDOWN = env_int(
     60 * 60,
 )
 RATE_LIMIT_HARD_THRESHOLD = max(
-    2,
-    env_int("CRAWLER_RATE_LIMIT_HARD_THRESHOLD", 2),
+    1,
+    env_int("CRAWLER_RATE_LIMIT_HARD_THRESHOLD", 1),
 )
 PAUSE_LOG_INTERVAL = env_int("CRAWLER_PAUSE_LOG_INTERVAL", 10 * 60)
 HEARTBEAT_INTERVAL = env_int("CRAWLER_SCHEDULER_HEARTBEAT_INTERVAL", 30)
@@ -386,6 +386,15 @@ def job_lane_id(name: str) -> str:
         return ""
 
     quota = load_quota()
+    healthy = [spec for spec in matches if not _lane_is_paused(spec.lane_id)]
+    if not healthy:
+        def paused_until(spec: CookieLaneSpec) -> tuple[float, int]:
+            pause = active_pause(spec.lane_id)
+            return float(pause.get("until") or 0.0), specs.index(spec)
+
+        return min(matches, key=paused_until).lane_id
+
+    matches = healthy
     list_task = task_type in {TASK_LIST_NEW, TASK_LIST_ACTIVE}
     available = (
         list(matches)
@@ -404,9 +413,6 @@ def job_lane_id(name: str) -> str:
         eligible = [s for s in matches if remaining_budget(kind, quota, lane_id=s.lane_id) > 0]
         if eligible:
             matches = eligible
-    healthy = [spec for spec in matches if not _lane_is_paused(spec.lane_id)]
-    if healthy:
-        matches = healthy
 
     def lane_key(spec: CookieLaneSpec) -> tuple[float, int, int]:
         if list_task:
@@ -2069,7 +2075,9 @@ def any_detail_window_remaining(
     return any(
         detail_window_remaining(quota, spec.lane_id, at) > 0
         for spec in specs
-        if spec.enabled and spec.supports_task(TASK_ID_FOLLOWUP)
+        if spec.enabled
+        and spec.supports_task(TASK_ID_FOLLOWUP)
+        and not _lane_is_paused(spec.lane_id)
     )
 
 
@@ -2567,6 +2575,20 @@ def run_job(
     return job_result
 
 
+def _has_healthy_budget_for_job(name: str) -> bool:
+    """Return True when another unpaused pool lane can still run this job now."""
+
+    if not cookie_pool_specs():
+        return False
+    candidate = job_lane_id(name)
+    if not candidate or _lane_is_paused(candidate):
+        return False
+    kind = job_budget_kind(name)
+    if not kind:
+        return True
+    return remaining_budget(kind, load_quota(), lane_id=candidate) > 0
+
+
 def phase1_delay() -> float:
     if not PHASE1_MARKER.exists():
         PHASE1_MARKER.touch()
@@ -2682,7 +2704,20 @@ def main() -> int:
             next_run["trickle_fill"] = min(next_run["trickle_fill"], now)
         EVENING_LIST_RESERVE = new_reserve
         due = select_next_job(next_run, now, resume_active=active_round is not None)
-        lane = active_round.lane_id if due == "discover_active" and active_round else job_lane_id(due)
+        if due == "discover_active" and active_round is not None:
+            if active_round.lane_id and _lane_is_paused(active_round.lane_id):
+                fallback_lane = job_lane_id(due)
+                if fallback_lane and not _lane_is_paused(fallback_lane):
+                    active_round = ActiveListRound(
+                        active_round.round_id,
+                        active_round.started_at,
+                        fallback_lane,
+                        active_round.task_date,
+                        active_round.since,
+                    )
+            lane = active_round.lane_id
+        else:
+            lane = job_lane_id(due)
         pause = active_pause(lane)
         if pause:
             until_monotonic = now + max(1.0, float(pause["until"]) - now_wall())
@@ -2709,9 +2744,14 @@ def main() -> int:
                     detail=str(pause.get("reason") or ""),
                 ):
                     last_metrics_snapshot = now
-            for name in next_run:
-                next_run[name] = max(next_run[name], until_monotonic)
-            time.sleep(min(max(1.0, until_monotonic - now), 30))
+            if cookie_pool_specs():
+                next_run[due] = max(next_run[due], until_monotonic)
+            else:
+                for name in next_run:
+                    next_run[name] = max(next_run[name], until_monotonic)
+            next_due = min(next_run.values()) if next_run else until_monotonic
+            if next_due > now:
+                time.sleep(min(max(1.0, next_due - now), 30))
             continue
         wait = next_run[due] - now
         if wait > 0:
@@ -2862,7 +2902,12 @@ def main() -> int:
                 next_run[due] = time.monotonic() + 60
             continue
         finished_at = time.monotonic()
-        if due == "trickle_fill" and result.succeeded:
+        if (
+            result.error_kind in {"rate_limited", "cookie_expired"}
+            and _has_healthy_budget_for_job(due)
+        ):
+            next_run[due] = finished_at + 1.0
+        elif due == "trickle_fill" and result.succeeded:
             next_run[due] = (
                 next_detail_window_after_no_work(finished_at)
                 if result.source_calls <= 0
