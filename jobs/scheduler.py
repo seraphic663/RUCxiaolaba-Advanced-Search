@@ -798,6 +798,8 @@ def main() -> int:
     while True:
         now = time.monotonic()
         if apply_runtime_config_overrides(intervals):
+            if "trickle_fill" in next_run:
+                next_run["trickle_fill"] = min(next_run["trickle_fill"], now)
             print("[scheduler] reloaded runtime config", flush=True)
         phase = PIPELINE_PHASE_MONITORING
         if TRICKLE_ENABLED:

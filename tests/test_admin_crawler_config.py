@@ -157,3 +157,28 @@ def test_admin_config_routes_auth_save_and_no_cookie_leak(isolated_runtime):
     by_id = {item["id"]: item for item in persisted["lanes"]}
     assert by_id["new"]["daily_budgets"]["total"] == 550
     assert by_id["old"]["enabled"] is False
+
+
+def test_evening_lane_cap_is_per_lane_and_pool_change_triggers_reload(isolated_runtime):
+    from datetime import datetime, timedelta, timezone
+
+    db_path, _ = isolated_runtime
+    rtc.apply_runtime_config_overrides(force=True, db_path=db_path)
+    assert rtc.apply_runtime_config_overrides(db_path=db_path) is False
+
+    # Raise only 'new' to 640 while DETAIL_DAILY_TARGET remains 600
+    rtc.save_cookie_pool_lanes(
+        [{"id": "new", "enabled": True, "daily_budgets": {"total": 640, "detail": 640}}],
+        db_path=db_path,
+    )
+    assert rtc.apply_runtime_config_overrides(db_path=db_path) is True
+
+    evening = datetime(2026, 12, 8, 22, 0, tzinfo=timezone(timedelta(hours=8)))
+    quota = {
+        "cookie_lanes": {
+            "new": {"detail_calls": 600, "new_list_calls": 0, "active_list_calls": 0},
+            "old": {"detail_calls": 600, "new_list_calls": 0, "active_list_calls": 0},
+        }
+    }
+    assert scheduler.detail_window_remaining(quota, "new", evening) == 40
+    assert scheduler.detail_window_remaining(quota, "old", evening) == 0

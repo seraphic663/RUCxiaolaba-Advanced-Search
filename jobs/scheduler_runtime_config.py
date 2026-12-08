@@ -172,28 +172,37 @@ def reset_runtime_overrides(db_path: str | Path | None = None) -> None:
     apply_runtime_config_overrides(force=True, db_path=db_path)
 
 
+def _file_sig(path: Path | None) -> tuple[bool, int, int]:
+    if path is None:
+        return (False, 0, 0)
+    try:
+        st = path.stat()
+        return (True, st.st_mtime_ns, st.st_size)
+    except FileNotFoundError:
+        return (False, 0, 0)
+
+
 def apply_runtime_config_overrides(
     intervals: dict[str, float] | None = None,
     *,
     force: bool = False,
     db_path: str | Path | None = None,
 ) -> bool:
-    """Hot-reload scheduler constants when runtime config file changes."""
+    """Hot-reload scheduler constants when runtime config or cookie pool changes."""
     global _LAST_STAT
     s = _sched()
     defaults = _ensure_base_defaults()
     path = runtime_config_path(db_path)
-    try:
-        st = path.stat()
-        sig = (True, st.st_mtime_ns, st.st_size)
-    except FileNotFoundError:
-        sig = (False, 0, 0)
+    pool_path = _resolve_cookie_pool_path(db_path)
+    cfg_sig = _file_sig(path)
+    pool_sig = _file_sig(pool_path)
+    sig = (cfg_sig, pool_sig)
 
     if not force and sig == _LAST_STAT:
         return False
     _LAST_STAT = sig
 
-    overrides = load_runtime_overrides(db_path) if sig[0] else {}
+    overrides = load_runtime_overrides(db_path) if cfg_sig[0] else {}
     effective = dict(defaults)
     effective.update(overrides)
     for key, value in effective.items():

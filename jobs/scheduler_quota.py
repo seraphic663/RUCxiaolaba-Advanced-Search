@@ -713,8 +713,14 @@ def detail_window_remaining(
     if not total:
         return max(0, min(window[3], 500, detail_cap) - detail_used)
     reserve = s.EVENING_LIST_RESERVE if window[0] == "evening" else 0
-    return max(0, min(min(detail_cap, window[3]) - detail_used,
-                      total - s.lane_source_calls(quota, lane_id) - reserve))
+    lane_detail_target = detail_cap if window[0] == "evening" else min(detail_cap, window[3])
+    return max(
+        0,
+        min(
+            lane_detail_target - detail_used,
+            total - s.lane_source_calls(quota, lane_id) - reserve,
+        ),
+    )
 
 
 def pending_list_reserve(next_run, intervals, now, at):
