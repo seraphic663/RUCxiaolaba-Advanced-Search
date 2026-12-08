@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.http.routes import admin, admin_ai_benchmark, admin_ai_search, admin_crawl, public
+from app.http.routes import admin, admin_ai_benchmark, admin_ai_search, admin_config, admin_crawl, public
 
 GET_ROUTES = {
     "/": public.main_page,
@@ -14,11 +14,13 @@ GET_ROUTES = {
     "/admin": admin.get,
     "/admin/reports": admin.reports_page,
     "/admin/crawl": admin.crawl_page,
+    "/admin/config": admin_config.page,
     "/admin/ai-search": admin_ai_search.page,
     "/admin/ai-search/bench": admin_ai_benchmark.page,
     "/api/admin/ai-search/bench": admin_ai_benchmark.get,
     "/api/admin/ai-search/settings": admin_ai_search.settings,
     "/api/admin/crawler-report": admin.report_data,
+    "/api/admin/crawler-config": admin_config.get_config,
     "/api/admin/public-access": admin.public_access_settings,
     "/api/admin/live-crawl": admin_crawl.status,
     "/api/admin/crawl-status": admin_crawl.overview,
@@ -31,6 +33,7 @@ POST_ROUTES = {
     "/api/admin/ai-search/test": admin_ai_search.test_connection,
     "/api/admin/ai-search/estimate": admin_ai_search.estimate,
     "/api/admin/public-access": admin.save_public_access_settings,
+    "/api/admin/crawler-config": admin_config.save_config,
     "/api/admin/ai-search/bench/run": admin_ai_benchmark.start,
     "/api/admin/ai-search/bench/estimate": admin_ai_benchmark.estimate,
     "/api/admin/upstream-preview": admin_crawl.preview,

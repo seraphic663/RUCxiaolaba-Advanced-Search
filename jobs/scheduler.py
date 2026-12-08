@@ -120,6 +120,7 @@ from jobs.scheduler_runner import (
     run_job,
     phase1_delay,
 )
+from jobs.scheduler_runtime_config import apply_runtime_config_overrides
 from jobs.scheduler_utils import (
     OVERDUE_JOB_PRIORITY,
     _clock_minute,
@@ -784,6 +785,7 @@ def _compute_next_run(
 def main() -> int:
     global EVENING_LIST_RESERVE
     _validate_startup_paths()
+    apply_runtime_config_overrides(force=True)
     _log_startup_quota()
     next_run, intervals = _init_schedule(time.monotonic())
 
@@ -795,6 +797,8 @@ def main() -> int:
     last_metrics_snapshot = time.monotonic()
     while True:
         now = time.monotonic()
+        if apply_runtime_config_overrides(intervals):
+            print("[scheduler] reloaded runtime config", flush=True)
         phase = PIPELINE_PHASE_MONITORING
         if TRICKLE_ENABLED:
             phase = ensure_pipeline_phase()
