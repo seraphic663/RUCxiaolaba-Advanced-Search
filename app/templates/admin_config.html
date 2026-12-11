@@ -2,142 +2,199 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>调度配置 - RUC 小喇叭管理端</title>
-<style>
-  :root {
-    --bg: #f6f7f9;
-    --card: #ffffff;
-    --text: #1f2328;
-    --muted: #59636e;
-    --border: #d0d7de;
-    --primary: #0969da;
-    --primary-hover: #0550ae;
-    --danger: #cf222e;
-    --ok-bg: #dafbe1;
-    --ok-fg: #116329;
-    --warn-bg: #fff8c5;
-    --warn-fg: #9a6700;
-    --err-bg: #ffebe9;
-    --err-fg: #cf222e;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.5;
-  }
-  header {
-    background: var(--card);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 20px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  header h1 { margin: 0; font-size: 18px; }
-  nav { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; }
-  nav a { color: var(--primary); text-decoration: none; }
-  nav a:hover { text-decoration: underline; }
-  main { max-width: 960px; margin: 20px auto; padding: 0 16px 40px; }
-  .banner {
-    display: none;
-    padding: 10px 14px;
-    border-radius: 8px;
-    margin-bottom: 16px;
-    font-size: 14px;
-  }
-  .banner.ok { display: block; background: var(--ok-bg); color: var(--ok-fg); }
-  .banner.err { display: block; background: var(--err-bg); color: var(--err-fg); }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 18px 20px;
-    margin-bottom: 16px;
-  }
-  .card h2 { margin: 0 0 6px; font-size: 16px; }
-  .hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 14px;
-  }
-  label.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
-  label.field input[type="text"],
-  label.field input[type="number"] {
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 14px;
-    color: var(--text);
-    background: #fff;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { padding: 9px 8px; border-bottom: 1px solid #eaeef2; text-align: left; }
-  th { color: var(--muted); font-weight: 600; font-size: 13px; }
-  td input[type="number"] { width: 88px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; }
-  .badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 500;
-  }
-  .badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
-  .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-    margin-top: 14px;
-  }
-  button {
-    padding: 8px 16px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: #fff;
-    color: var(--text);
-    font-size: 14px;
-    cursor: pointer;
-  }
-  button.primary {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: #fff;
-  }
-  button.primary:hover { background: var(--primary-hover); }
-  button.danger { color: var(--danger); border-color: #f0b5b8; }
-  button.small { padding: 4px 10px; font-size: 12px; }
-  button:disabled { opacity: 0.6; cursor: not-allowed; }
-  .meta { font-size: 12px; color: var(--muted); margin-left: auto; }
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调度配置 — RUC小喇叭</title>
+<link rel="icon" href="/favicon.svg">
+<script>document.documentElement.dataset.theme=localStorage.getItem('rucxlb-theme')==='dark'?'dark':'light';</script>
+<style>__ADMIN_TOOLS_CSS__
+.config-banner {
+  display: none;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+.config-banner.ok {
+  display: block;
+  background: color-mix(in srgb, #2e7d32 12%, var(--ui-surface));
+  border-color: color-mix(in srgb, #2e7d32 35%, var(--ui-border));
+  color: color-mix(in srgb, #1b5e20 82%, var(--ui-text));
+}
+.config-banner.err {
+  display: block;
+  background: color-mix(in srgb, #c62828 12%, var(--ui-surface));
+  border-color: color-mix(in srgb, #c62828 35%, var(--ui-border));
+  color: color-mix(in srgb, #b71c1c 82%, var(--ui-text));
+}
+html[data-theme="dark"] .config-banner.ok { color: #81c784; }
+html[data-theme="dark"] .config-banner.err { color: #ef9a9a; }
+
+.config-panel {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 18px;
+}
+.config-panel h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--ui-text);
+}
+.config-hint {
+  margin: 0 0 14px;
+  color: var(--ui-muted);
+  font-size: 13px;
+}
+.config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 16px;
+}
+label.config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+label.config-field input[type="text"],
+label.config-field input[type="number"],
+.config-table input[type="number"] {
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+}
+label.config-field input[type="text"]:focus,
+label.config-field input[type="number"]:focus,
+.config-table input[type="number"]:focus {
+  border-color: var(--ui-accent);
+  outline: none;
+}
+.config-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-surface);
+}
+.config-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.config-table th,
+.config-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: left;
+}
+.config-table th {
+  color: var(--ui-muted);
+  font-weight: 500;
+  font-size: 13px;
+  background: var(--ui-surface-2);
+}
+.config-table tr:last-child td { border-bottom: 0; }
+.config-table input[type="number"] { width: 92px; padding: 5px 8px; }
+.config-table input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--ui-accent); }
+.lane-sub { font-size: 12px; color: var(--ui-muted); }
+
+.config-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.config-badge.ok {
+  background: color-mix(in srgb, #2e7d32 14%, var(--ui-surface));
+  border-color: color-mix(in srgb, #2e7d32 32%, var(--ui-border));
+  color: color-mix(in srgb, #1b5e20 85%, var(--ui-text));
+}
+.config-badge.warn {
+  background: color-mix(in srgb, #d77942 16%, var(--ui-surface));
+  border-color: color-mix(in srgb, #d77942 38%, var(--ui-border));
+  color: color-mix(in srgb, #8c4619 85%, var(--ui-text));
+}
+html[data-theme="dark"] .config-badge.ok { color: #81c784; }
+html[data-theme="dark"] .config-badge.warn { color: #f0b27a; }
+
+.config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-border);
+}
+.config-btn {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 14px;
+  transition: background .15s, border-color .15s;
+}
+.config-btn:hover { background: var(--ui-surface-2); }
+.config-btn.primary {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: #fff;
+}
+.config-btn.primary:hover {
+  background: var(--ui-accent-hover);
+  border-color: var(--ui-accent-hover);
+}
+.config-btn.danger {
+  color: #c62828;
+  border-color: color-mix(in srgb, #c62828 40%, var(--ui-border));
+}
+html[data-theme="dark"] .config-btn.danger { color: #ef9a9a; }
+.config-btn.small { padding: 4px 10px; font-size: 12px; margin-left: 6px; }
+.config-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.config-meta { font-size: 12px; color: var(--ui-muted); margin-left: auto; }
+@media (max-width: 700px) {
+  .config-panel { padding: 15px 14px; }
+  .config-meta { margin-left: 0; width: 100%; }
+}
 </style>
 </head>
 <body>
-<header>
-  <h1>爬虫调度与配额配置</h1>
-  <nav>
+<header class="tool-header">
+  <a class="brand" href="/admin">RUC 小喇叭 · 管理</a>
+  <nav aria-label="管理功能">
     <a href="/admin">管理搜索</a>
+    <a href="/admin/ai-search">AI 检索</a>
+    <a href="/admin/ai-search/bench">Bench 评测</a>
     <a href="/admin/reports">运行汇报</a>
     <a href="/admin/crawl">人工补爬</a>
-    <a href="/admin/config"><strong>调度配置</strong></a>
-    <a href="/">公开站</a>
+    <a href="/admin/config" aria-current="page">调度配置</a>
+    <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="切换深色模式"><span class="theme-icon">☾</span></button>
+    <a href="/" title="打开公开搜索页，保留管理员登录">公开搜索</a>
+    <a href="/admin?logout=1" title="注销管理员登录">退出登录</a>
   </nav>
 </header>
 
-<main>
-  <div id="banner" class="banner"></div>
+<main class="tool-main">
+  <h1>爬虫调度与配额配置</h1>
+  <p class="muted">实时调整多会话 Cookie 池配额、详情时间窗口与列表扫描参数，保存后下一拍自动热加载，无需重启服务。</p>
 
-  <section class="card">
+  <div id="banner" class="config-banner" role="status" aria-live="polite"></div>
+
+  <section class="config-panel">
     <h2>1. Cookie 池与每日配额</h2>
-    <p class="hint">直接写入 cookie_pool.json 实时生效；页面绝不读取或回显真实 cookie 内容。</p>
-    <div style="overflow-x:auto;">
-      <table>
+    <p class="config-hint">直接写入 cookie_pool.json 实时生效；页面绝不读取或回显真实 cookie 内容。</p>
+    <div class="config-table-wrap">
+      <table class="config-table">
         <thead>
           <tr>
             <th>Lane</th>
@@ -149,76 +206,77 @@
           </tr>
         </thead>
         <tbody id="lanes-body">
-          <tr><td colspan="6" style="color:var(--muted);">加载中…</td></tr>
+          <tr><td colspan="6" class="lane-sub">加载中…</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="card">
+  <section class="config-panel">
     <h2>2. 详情时间分布与速度</h2>
-    <p class="hint">按北京时间 (UTC+8) 生效，保存后下一拍自动热加载，无需重启容器。</p>
-    <div class="grid">
-      <label class="field">上午窗口开始 (HH:MM)
+    <p class="config-hint">按北京时间 (UTC+8) 生效，保存后下一拍自动热加载，无需重启容器。</p>
+    <div class="config-grid">
+      <label class="config-field">上午窗口开始 (HH:MM)
         <input id="DETAIL_MORNING_START" type="text" placeholder="01:00">
       </label>
-      <label class="field">上午窗口结束 (HH:MM / 24:00)
+      <label class="config-field">上午窗口结束 (HH:MM / 24:00)
         <input id="DETAIL_MORNING_END" type="text" placeholder="19:00">
       </label>
-      <label class="field">上午窗口目标 (0–800)
+      <label class="config-field">上午窗口目标 (0–800)
         <input id="DETAIL_MORNING_TARGET" type="number" min="0" max="800">
       </label>
-      <label class="field">晚间窗口开始 (HH:MM)
+      <label class="config-field">晚间窗口开始 (HH:MM)
         <input id="DETAIL_EVENING_START" type="text" placeholder="19:00">
       </label>
-      <label class="field">晚间窗口结束 (HH:MM / 24:00)
+      <label class="config-field">晚间窗口结束 (HH:MM / 24:00)
         <input id="DETAIL_EVENING_END" type="text" placeholder="24:00">
       </label>
-      <label class="field">全天详情目标 (0–800)
+      <label class="config-field">全天详情目标 (0–800)
         <input id="DETAIL_DAILY_TARGET" type="number" min="0" max="800">
       </label>
-      <label class="field">单批详情条数 (1–50)
+      <label class="config-field">单批详情条数 (1–50)
         <input id="DETAIL_WINDOW_BATCH_LIMIT" type="number" min="1" max="50">
       </label>
-      <label class="field">最小请求间隔 (秒, 3–60)
+      <label class="config-field">最小请求间隔 (秒, 3–60)
         <input id="TRICKLE_MIN_DELAY" type="number" step="0.5" min="3" max="60">
       </label>
-      <label class="field">最大请求间隔 (秒, 3–120)
+      <label class="config-field">最大请求间隔 (秒, 3–120)
         <input id="TRICKLE_MAX_DELAY" type="number" step="0.5" min="3" max="120">
       </label>
     </div>
   </section>
 
-  <section class="card">
+  <section class="config-panel">
     <h2>3. list1 / list2 扫描间隔与深度</h2>
-    <p class="hint">修改扫描间隔后，调度器在下一轮循环自动更新周期。</p>
-    <div class="grid">
-      <label class="field">list1 扫描间隔 (秒, 300–86400)
+    <p class="config-hint">修改扫描间隔后，调度器在下一轮循环自动更新周期。</p>
+    <div class="config-grid">
+      <label class="config-field">list1 扫描间隔 (秒, 300–86400)
         <input id="NEW_DISCOVER_INTERVAL" type="number" min="300" max="86400" step="60">
       </label>
-      <label class="field">list1 常规最大页数 (1–30)
+      <label class="config-field">list1 常规最大页数 (1–30)
         <input id="DISCOVER_LATEST_REGULAR_PAGES" type="number" min="1" max="30">
       </label>
-      <label class="field">list2 扫描间隔 (秒, 300–86400)
+      <label class="config-field">list2 扫描间隔 (秒, 300–86400)
         <input id="ACTIVE_DISCOVER_INTERVAL" type="number" min="300" max="86400" step="60">
       </label>
-      <label class="field">list2 常规最大页数 (1–30)
+      <label class="config-field">list2 常规最大页数 (1–30)
         <input id="DISCOVER_ACTIVE_REGULAR_PAGES" type="number" min="1" max="30">
       </label>
-      <label class="field">单批刷新上限 (0–50)
+      <label class="config-field">单批刷新上限 (0–50)
         <input id="TRICKLE_REFRESH_LIMIT" type="number" min="0" max="50">
       </label>
     </div>
-    <div class="actions">
-      <button id="btn-save" class="primary" type="button">保存并立即生效</button>
-      <button id="btn-reload" type="button">刷新状态</button>
-      <button id="btn-reset" class="danger" type="button">恢复默认配置</button>
-      <span id="meta-date" class="meta"></span>
+    <div class="config-actions">
+      <button id="btn-save" class="config-btn primary" type="button">保存并立即生效</button>
+      <button id="btn-reload" class="config-btn" type="button">刷新状态</button>
+      <button id="btn-reset" class="config-btn danger" type="button">恢复默认配置</button>
+      <span id="meta-date" class="config-meta"></span>
     </div>
   </section>
 </main>
 
-<script>
+<script>__SHARED_UI_JS__
+updateThemeButton();
 (() => {
   let csrfToken = '__ADMIN_CSRF_TOKEN__';
   const FIELDS = [
@@ -236,7 +294,7 @@
   const metaDate = document.getElementById("meta-date");
 
   function showBanner(kind, text) {
-    banner.className = "banner " + kind;
+    banner.className = "config-banner " + kind;
     banner.textContent = text;
   }
 
@@ -249,7 +307,7 @@
     metaDate.textContent = cfg.date ? `配额日期：${cfg.date} (BJT)` : "";
     currentLanes = cfg.lanes || [];
     if (!currentLanes.length) {
-      lanesBody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">当前未启用多会话 cookie_pool.json</td></tr>';
+      lanesBody.innerHTML = '<tr><td colspan="6" class="lane-sub">当前未启用多会话 cookie_pool.json</td></tr>';
       return;
     }
     lanesBody.innerHTML = "";
@@ -257,15 +315,16 @@
       const tr = document.createElement("tr");
       const u = lane.usage || {};
       const p = lane.pause || {};
+      const laneIdEsc = escapeHtml(lane.id);
       const statusHtml = p.active
-        ? `<span class="badge warn">暂停 (${p.reason || "paused"})</span> <button type="button" class="small" data-clear="${lane.id}">清除暂停</button>`
-        : `<span class="badge ok">正常</span>`;
+        ? `<span class="config-badge warn">暂停 (${escapeHtml(p.reason || "paused")})</span> <button type="button" class="config-btn small" data-clear="${laneIdEsc}">清除暂停</button>`
+        : `<span class="config-badge ok">正常</span>`;
       tr.innerHTML = `
-        <td><strong>${lane.id}</strong><div style="font-size:12px;color:var(--muted);">${lane.config || ""}</div></td>
-        <td><input type="checkbox" data-lane="${lane.id}" data-field="enabled" ${lane.enabled ? "checked" : ""}></td>
-        <td><strong>${u.total_calls || 0}</strong> <span style="color:var(--muted);font-size:12px;">(${u.detail_calls || 0} / ${u.new_list_calls || 0} / ${u.active_list_calls || 0})</span></td>
-        <td><input type="number" min="0" max="1000" data-lane="${lane.id}" data-field="total" value="${lane.daily_budgets?.total ?? 600}"></td>
-        <td><input type="number" min="0" max="1000" data-lane="${lane.id}" data-field="detail" value="${lane.daily_budgets?.detail ?? 600}"></td>
+        <td><strong>${laneIdEsc}</strong><div class="lane-sub">${escapeHtml(lane.config || "")}</div></td>
+        <td><input type="checkbox" data-lane="${laneIdEsc}" data-field="enabled" ${lane.enabled ? "checked" : ""}></td>
+        <td><strong>${u.total_calls || 0}</strong> <span class="lane-sub">(${u.detail_calls || 0} / ${u.new_list_calls || 0} / ${u.active_list_calls || 0})</span></td>
+        <td><input type="number" min="0" max="1000" data-lane="${laneIdEsc}" data-field="total" value="${lane.daily_budgets?.total ?? 600}"></td>
+        <td><input type="number" min="0" max="1000" data-lane="${laneIdEsc}" data-field="detail" value="${lane.daily_budgets?.detail ?? 600}"></td>
         <td>${statusHtml}</td>
       `;
       lanesBody.appendChild(tr);
@@ -339,7 +398,7 @@
 
   document.getElementById("btn-save").addEventListener("click", () => postAction(collectPayload()));
   document.getElementById("btn-reload").addEventListener("click", () => {
-    banner.className = "banner";
+    banner.className = "config-banner";
     loadConfig();
   });
   document.getElementById("btn-reset").addEventListener("click", () => {
