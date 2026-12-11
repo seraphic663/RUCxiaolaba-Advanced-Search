@@ -503,6 +503,7 @@ function renderResults(data) {
     }
     html += '<div class="' + textClass + '" id="text-' + idx + '"' + textClick + '>' + currentHighlights.text(textShown) + '</div>';
     html += expandText;
+    html += renderVoteBlock(p);
     var expandableComments = isDeleted ? (p.archived_comment_rows > 0) : (p.comments > 0);
     var cmtLabel = isDeleted ? (p.archived_comment_rows || 0) + ' 条本地评论/回复' : p.comments + ' 条评论';
     var cmtToggle = expandableComments ? '<span class="toggle-cmts" id="cmt-btn-' + idx + '" onclick="event.stopPropagation(); toggleCmts(' + idx + ')">▶ 展开 ' + cmtLabel + '</span>' : '<span></span>';

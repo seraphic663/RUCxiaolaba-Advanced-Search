@@ -67,6 +67,44 @@ MEDIA_FIELDS = (
 )
 
 
+def extract_vote_payload(item: dict) -> dict | None:
+    raw_vote = item.get("vote")
+    if not isinstance(raw_vote, dict):
+        return None
+    raw_options = raw_vote.get("options")
+    if not isinstance(raw_options, list):
+        return None
+    options: list[dict] = []
+    for idx, opt in enumerate(raw_options):
+        if not isinstance(opt, dict):
+            continue
+        content = str(opt.get("content") or "").strip()
+        if not content:
+            continue
+        options.append(
+            {
+                "id": safe_int(opt.get("id")),
+                "option_no": safe_int(opt.get("option_no"), idx + 1),
+                "content": content,
+                "vote_count": safe_int(opt.get("vote_count")),
+                "vote_percent": str(opt.get("vote_percent") or "").strip(),
+                "vote_show_text": str(opt.get("vote_show_text") or "").strip(),
+            }
+        )
+    if not options:
+        return None
+    total_count = safe_int(raw_vote.get("total_count"))
+    if total_count <= 0:
+        total_count = sum(opt["vote_count"] for opt in options)
+    return {
+        "vote_id": safe_int(raw_vote.get("vote_id")),
+        "title": str(raw_vote.get("title") or "").strip(),
+        "vote_type": safe_int(raw_vote.get("vote_type"), 1),
+        "total_count": total_count,
+        "options": options,
+    }
+
+
 def extract_media_json(item: dict) -> str:
     payload = {}
     for field in MEDIA_FIELDS:
@@ -81,6 +119,9 @@ def extract_media_json(item: dict) -> str:
         }:
             continue
         payload[field] = value
+    vote = extract_vote_payload(item)
+    if vote is not None:
+        payload["vote"] = vote
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
 
 

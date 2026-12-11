@@ -386,6 +386,8 @@ function renderPost(post, index, highlight) {
     '</div>';
   }
 
+  let voteHtml = publicAccessPolicy.body_view ? renderVoteBlock(post) : '';
+
   // ---- Bottom row: comment toggle (left) + stats (right) ----
   let bottomRowHtml = '<div class="post-bottom-row' + (visibleCommentCount > 0 ? ' has-comments' : '') + '"' +
     (visibleCommentCount > 0 ? ' onclick="toggleComments(' + index + ')"' : '') + '>';
@@ -406,7 +408,7 @@ function renderPost(post, index, highlight) {
   let cmtContainer = '<div class="comments-wrap" id="cmts-' + index + '" style="display:none" onclick="event.stopPropagation()"></div>';
 
   return '<div class="post" id="post-' + index + '">' +
-    hdrHtml + contentHtml + expandBarHtml + bottomRowHtml + cmtContainer +
+    hdrHtml + contentHtml + expandBarHtml + voteHtml + bottomRowHtml + cmtContainer +
   '</div>';
 }
 

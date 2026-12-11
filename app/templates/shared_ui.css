@@ -277,6 +277,90 @@ html[data-theme] #public-access-status { color: var(--ui-muted); }
 html[data-theme] mark { background: color-mix(in srgb, var(--ui-accent) 28%, var(--ui-surface)); color: var(--ui-text); }
 html[data-theme] .spinner { border-color: var(--ui-border); border-top-color: var(--ui-accent); }
 
+.vote-card {
+  margin: 8px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-surface-alt);
+}
+.vote-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.vote-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-weight: 600;
+  font-size: 11px;
+}
+.vote-title {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+.vote-total {
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+.vote-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vote-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.vote-option-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  pointer-events: none;
+}
+.vote-option-label {
+  position: relative;
+  z-index: 1;
+  color: var(--ui-text);
+  word-break: break-word;
+}
+.vote-option-stat {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+html.compact-mode .vote-card {
+  margin: 6px 0 4px;
+  padding: 8px 10px;
+}
+html.compact-mode .vote-option {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
 @media (max-width: 600px) {
   #date-range-panel { padding: 11px; }
 }

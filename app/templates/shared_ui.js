@@ -235,3 +235,54 @@ function setupDateFilter(onChange) {
   });
   updateView();
 }
+
+function renderVoteBlock(post) {
+  var vote = post && post.media && typeof post.media === 'object' ? post.media.vote : null;
+  if (!vote || typeof vote !== 'object' || !Array.isArray(vote.options) || !vote.options.length) {
+    return '';
+  }
+  var options = vote.options.filter(function(opt) {
+    return opt && typeof opt === 'object' && String(opt.content || '').trim();
+  });
+  if (!options.length) return '';
+
+  var total = Number(vote.total_count);
+  if (!isFinite(total) || total < 0) total = 0;
+  if (total === 0) {
+    options.forEach(function(opt) {
+      var c = Number(opt.vote_count);
+      if (isFinite(c) && c > 0) total += c;
+    });
+  }
+
+  var voteType = Number(vote.vote_type);
+  var badgeText = voteType === 2 ? '多选投票' : (voteType === 1 ? '单选投票' : '投票');
+  var title = String(vote.title || '').trim();
+  var postContent = String(post.content || '').trim();
+  var showTitle = title && title !== postContent;
+
+  var rowsHtml = options.map(function(opt) {
+    var count = Number(opt.vote_count);
+    if (!isFinite(count) || count < 0) count = 0;
+    var pct = parseFloat(opt.vote_percent);
+    if (!isFinite(pct)) {
+      pct = total > 0 ? Math.round((count / total) * 100) : 0;
+    }
+    pct = Math.max(0, Math.min(100, pct));
+    var statText = String(opt.vote_show_text || '').trim() || (count + '人(' + pct + '%)');
+    return '<div class="vote-option">' +
+      '<div class="vote-option-bar" style="width:' + pct + '%"></div>' +
+      '<span class="vote-option-label">' + escapeHtml(opt.content) + '</span>' +
+      '<span class="vote-option-stat">' + escapeHtml(statText) + '</span>' +
+    '</div>';
+  }).join('');
+
+  return '<div class="vote-card" onclick="event.stopPropagation()">' +
+    '<div class="vote-header">' +
+      '<span class="vote-badge">' + badgeText + '</span>' +
+      (showTitle ? '<span class="vote-title">' + escapeHtml(title) + '</span>' : '') +
+      '<span class="vote-total">共 ' + total + ' 人参与</span>' +
+    '</div>' +
+    '<div class="vote-options">' + rowsHtml + '</div>' +
+  '</div>';
+}
