@@ -124,13 +124,13 @@ def test_preserves_new_session_cookie_name(monkeypatch, tmp_path):
     flow = FakeFlow(
         "fresh",
         {"code": "0000"},
-        cookie_name="ys_ysxy_sess",
+        cookie_name="ys_ysxy_sess_2",
     )
 
     assert module.save_session_cookie(flow) is True
     module.response(flow)
 
-    assert module.COOKIE_FILE.read_text(encoding="utf-8") == "ys_ysxy_sess=fresh\n"
+    assert module.COOKIE_FILE.read_text(encoding="utf-8") == "ys_ysxy_sess_2=fresh\n"
 
 
 def test_records_requested_cookie_mode_without_value(monkeypatch, tmp_path):

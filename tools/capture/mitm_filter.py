@@ -32,7 +32,14 @@ STATUS_FILE = Path(
     os.environ.get("RUC_CAPTURE_STATUS_FILE", str(DATA_DIR / "capture_status.json"))
 )
 COOKIE_HOST = "ys.qimiaoyuanfen.com"
-COOKIE_NAMES = ("ys7_ysxy_session", "ys_ysxy_sess")
+COOKIE_NAMES = ("ys_ysxy_sess_2", "ys_ysxy_sess", "ys7_ysxy_session")
+SESSION_COOKIE_PATTERN = re.compile(r"^[a-z0-9_]*sess[a-z0-9_]*$", re.IGNORECASE)
+AUTH_VALIDATION_PATHS = {
+    "/article/article/lists",
+    "/article/article/lists2",
+    "/article/article/info",
+    "/ysxy/user/my",
+}
 FLOW_COOKIE_METADATA = "ruc_capture_session_cookie"
 _COOKIE_DIAGNOSTIC_REPORTED = False
 
@@ -98,9 +105,33 @@ def redacted_headers(headers) -> dict:
     }
 
 
+def _extract_cookie_from_headers(raw_headers: list[str]) -> tuple[str, str]:
+    pairs: list[tuple[str, str]] = []
+    for raw_header in raw_headers:
+        for item in raw_header.split(";"):
+            name, sep, value = item.strip().partition("=")
+            name = name.strip()
+            value = value.strip()
+            if sep and name and value:
+                pairs.append((name, value))
+    # 1. Prefer session-like cookie names that are NOT in the legacy list if a newer one exists,
+    #    otherwise match known COOKIE_NAMES in order.
+    for name, value in pairs:
+        if SESSION_COOKIE_PATTERN.match(name) and name not in COOKIE_NAMES:
+            return name, value
+    for cookie_name in COOKIE_NAMES:
+        for name, value in pairs:
+            if name == cookie_name:
+                return name, value
+    return "", ""
+
+
 def _session_cookie(flow: http.HTTPFlow) -> tuple[str, str]:
     if flow.request.pretty_host.lower() != COOKIE_HOST:
         return "", ""
+    name, value = _extract_cookie_from_headers(_header_values(flow.request.headers, "cookie"))
+    if value:
+        return name, value
     try:
         for cookie_name in COOKIE_NAMES:
             cookie = str(flow.request.cookies.get(cookie_name) or "").strip()
@@ -108,17 +139,6 @@ def _session_cookie(flow: http.HTTPFlow) -> tuple[str, str]:
                 return cookie_name, cookie
     except Exception:
         pass
-
-    # Some WMPF/mitmproxy combinations do not populate the parsed cookie
-    # view even though the raw Cookie header is present.
-    for raw_cookie in _header_values(flow.request.headers, "cookie"):
-        for cookie_name in COOKIE_NAMES:
-            match = re.search(
-                rf"(?:^|;)\s*{re.escape(cookie_name)}\s*=\s*([^;]*)",
-                raw_cookie,
-            )
-            if match and match.group(1).strip():
-                return cookie_name, match.group(1).strip()
     return "", ""
 
 
@@ -151,15 +171,9 @@ def _cookie_names(raw_headers: list[str]) -> list[str]:
 def _response_session_cookie(flow: http.HTTPFlow) -> tuple[str, str]:
     if flow.request.pretty_host.lower() != COOKIE_HOST:
         return "", ""
-    for raw_cookie in _header_values(flow.response.headers, "set-cookie"):
-        for cookie_name in COOKIE_NAMES:
-            match = re.search(
-                rf"(?:^|;)\s*{re.escape(cookie_name)}\s*=\s*([^;]*)",
-                raw_cookie,
-            )
-            if match and match.group(1).strip():
-                return cookie_name, match.group(1).strip()
-    return "", ""
+    set_cookies = _header_values(flow.response.headers, "set-cookie")
+    first_parts = [raw.split(";", 1)[0] for raw in set_cookies if raw]
+    return _extract_cookie_from_headers(first_parts)
 
 
 def _request_path(flow: http.HTTPFlow) -> str:
@@ -191,15 +205,12 @@ def save_session_cookie(flow: http.HTTPFlow) -> bool:
     """Save a candidate from the own upstream host, pending response validation."""
 
     global _COOKIE_DIAGNOSTIC_REPORTED
+    names = _cookie_names(_header_values(flow.request.headers, "cookie"))
+    if names and not _COOKIE_DIAGNOSTIC_REPORTED:
+        ctx.log.info("[capture] observed target Cookie names: " + ",".join(names))
+        _COOKIE_DIAGNOSTIC_REPORTED = True
     cookie_name, cookie = _session_cookie(flow)
     if not cookie:
-        if not _COOKIE_DIAGNOSTIC_REPORTED:
-            names = _cookie_names(_header_values(flow.request.headers, "cookie"))
-            if names:
-                ctx.log.info(
-                    "[capture] target Cookie names only: " + ",".join(names)
-                )
-            _COOKIE_DIAGNOSTIC_REPORTED = True
         return False
 
     _remember_flow_cookie(flow, cookie_name, cookie)
@@ -319,7 +330,8 @@ def response(flow: http.HTTPFlow) -> None:
             _remember_flow_cookie(flow, cookie_name, cookie)
             _atomic_write(CANDIDATE_FILE, f"{cookie_name}={cookie}\n")
     if cookie and flow.request.pretty_host.lower() == COOKIE_HOST:
-        if _success_code(response_text):
+        req_path = _request_path(flow)
+        if _success_code(response_text) and req_path in AUTH_VALIDATION_PATHS:
             if _promote_candidate(cookie_name, cookie):
                 _write_status(
                     "validated",

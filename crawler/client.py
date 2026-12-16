@@ -28,7 +28,7 @@ RATE_LIMIT_MARKERS = (
     "稍后再试",
     "访问频繁",
 )
-SESSION_COOKIE_NAMES = ("ys7_ysxy_session", "ys_ysxy_sess")
+SESSION_COOKIE_NAMES = ("ys_ysxy_sess_2", "ys_ysxy_sess", "ys7_ysxy_session")
 
 
 def load_cookie(config_path: str | Path) -> str:
