@@ -22,6 +22,11 @@ from crawler.cookie_pool import COOKIE_KINDS, CookieLaneSpec, load_cookie_pool_s
 from crawler.id_ledger import ledger_state, set_ledger_state
 from crawler.lock import database_write_lock
 from crawler.manual_quota import exclusive_control_lock
+from jobs.notifier import (
+    check_silent_outage,
+    notify_cookie_expired,
+    notify_recovered_if_needed,
+)
 from jobs.scheduler_lanes import (
     _has_healthy_budget_for_job,
     _lane_counter,
@@ -679,6 +684,20 @@ def _handle_job_error_pause(due: str, result: JobResult) -> None:
             detail=result.stderr,
             lane_id=result.lane_id,
         )
+        specs = [spec for spec in cookie_pool_specs() if spec.enabled]
+        if specs:
+            all_paused = all(
+                active_pause(lane_id=spec.lane_id) is not None for spec in specs
+            )
+        else:
+            all_paused = True
+        notify_cookie_expired(
+            db_path=DB_PATH,
+            job=due,
+            lane_id=result.lane_id,
+            all_lanes_paused=all_paused,
+            detail=result.stderr,
+        )
 
 
 def _handle_phase_transition(
@@ -851,6 +870,7 @@ def main() -> int:
         if wait > 0:
             if now - last_heartbeat >= 60:
                 save_heartbeat(state="idle", job=due)
+                check_silent_outage(db_path=DB_PATH)
                 last_heartbeat = now
             if now - last_metrics_snapshot >= METRICS_SNAPSHOT_INTERVAL:
                 if record_scheduler_metrics_snapshot(state="idle", job=due):
@@ -910,6 +930,12 @@ def main() -> int:
 
         finished_at = time.monotonic()
         next_run[due] = _compute_next_run(due, result, started_at, finished_at, intervals)
+        if result.succeeded and result.source_calls > 0:
+            notify_recovered_if_needed(
+                db_path=DB_PATH,
+                job=due,
+                lane_id=result.lane_id,
+            )
         outcome = "succeeded" if result.succeeded else "failed"
         if result.succeeded and due in {"discover_new", "discover_active"}:
             outcome = "list_scan_finished"
