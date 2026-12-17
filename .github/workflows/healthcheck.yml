@@ -1,0 +1,112 @@
+name: Railway Healthcheck
+
+on:
+  schedule:
+    # Every 15 minutes (independent external monitor for Railway downtime)
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      send_test_alert:
+        description: "Send a test WeChat alert even when /healthz is healthy"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Railway /healthz and alert via PushPlus on failure
+        env:
+          HEALTHZ_URL: "https://rucxlb.up.railway.app/healthz"
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          SEND_TEST_ALERT: ${{ github.event.inputs.send_test_alert || 'false' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          url = os.environ["HEALTHZ_URL"]
+          token = os.environ.get("PUSHPLUS_TOKEN", "").strip()
+          send_test = os.environ.get("SEND_TEST_ALERT", "false").lower() == "true"
+          bj_now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S +08:00")
+
+          def check_once():
+              req = urllib.request.Request(url, headers={"User-Agent": "rucxlb-healthcheck/1.0"})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  body = resp.read().decode("utf-8", errors="replace").strip()
+                  if resp.status != 200:
+                      return False, f"HTTP {resp.status}: {body[:200]}"
+                  data = json.loads(body)
+                  if data.get("ok") is True:
+                      return True, body
+                  return False, f"unexpected payload: {body[:200]}"
+
+          def send_pushplus(title: str, content: str) -> None:
+              if not token:
+                  print("PUSHPLUS_TOKEN secret is missing; cannot send alert.", file=sys.stderr)
+                  return
+              payload = json.dumps({
+                  "token": token,
+                  "title": title,
+                  "content": content,
+                  "template": "markdown",
+              }).encode("utf-8")
+              req = urllib.request.Request(
+                  "https://www.pushplus.plus/send",
+                  data=payload,
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  print("pushplus response:", resp.status, resp.read().decode("utf-8", errors="replace")[:200])
+
+          last_err = ""
+          healthy = False
+          for attempt in range(1, 4):
+              try:
+                  ok, info = check_once()
+                  if ok:
+                      print(f"attempt {attempt}/3 OK: {info}")
+                      healthy = True
+                      break
+                  last_err = info
+              except Exception as exc:
+                  last_err = f"{type(exc).__name__}: {exc}"
+              print(f"attempt {attempt}/3 FAILED: {last_err}", file=sys.stderr)
+              if attempt < 3:
+                  time.sleep(10)
+
+          if not healthy:
+              send_pushplus(
+                  "【P0 服务宕机】RUC小喇叭 Railway /healthz 不可达",
+                  (
+                      "### 【P0 服务宕机】Railway 外部探活失败\n\n"
+                      f"- **时间**：{bj_now}\n"
+                      f"- **探活地址**：{url}\n"
+                      "- **重试**：连续 3 次失败（间隔 10 秒）\n"
+                      f"- **错误详情**：`{last_err[:300]}`\n"
+                      "- **建议**：请立即检查 Railway 控制台部署状态、日志与 Volume 空间。\n"
+                  ),
+              )
+              sys.exit(1)
+
+          if send_test:
+              send_pushplus(
+                  "🔔 RUC小喇叭外部探活（GitHub Actions）测试成功",
+                  (
+                      "### 外部探活测试成功\n\n"
+                      f"- **时间**：{bj_now}\n"
+                      f"- **探活地址**：{url}（正常）\n"
+                      "- **频率**：每 15 分钟自动检测一次，连续 3 次失败即推送微信告警。\n"
+                  ),
+              )
+          PY
