@@ -24,9 +24,9 @@ html.hide-stats .post-stats-inline { display: none; }
 .filter-row { gap: 7px; }
 .filter-row + .filter-row { margin-top: 7px; }
 .filter-row.primary { gap: 8px; }
-.filter-row.primary #q { flex: 1 1 240px; width: auto; min-width: min(100%, 180px); }
+.filter-row.primary .search-input-box { flex: 1 1 240px; min-width: min(100%, 180px); }
+.filter-row.primary #q { width: 100%; }
 .filter-row.primary > button { flex: 0 0 auto; }
-.filter-row.primary .search-mode-pill { flex: 0 1 auto; min-width: 100px; }
 .control-groups { gap: 8px; align-items: flex-start; }
 .control-groups .select-group { flex: 1 1 410px; min-width: min(100%, 410px); }
 .control-groups .field-group { flex: 1 1 330px; min-width: min(100%, 330px); }
@@ -112,7 +112,7 @@ mark { background: #fff0b3; color: #111; padding: 0 2px; border-radius: 2px; }
 <div class="header">
   <h2>&#128274; 管理搜索</h2>
   <div class="nav">
-    <span id="db-info">__CSV_SOURCE__ · __TOTAL__帖</span>
+    <span id="db-info">__TOTAL__帖</span>
     <button class="bookmark-toggle" id="bookmark-toggle" type="button" onclick="openBookmarks(openBookmarkedPost)" aria-label="收藏夹" title="收藏夹">★<span class="bookmark-badge" id="bookmark-badge"></span></button>
     <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="切换深色模式" title="切换深色模式"><span class="theme-icon">☾</span></button>
     <button class="settings-toggle" type="button" onclick="openSettings()" aria-label="界面设置" title="界面设置">⚙</button>

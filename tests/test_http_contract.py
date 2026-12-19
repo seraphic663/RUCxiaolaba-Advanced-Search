@@ -501,7 +501,7 @@ class HTTPContractTest(unittest.TestCase):
         )
         with opener.open(request, timeout=5) as response:
             dashboard = response.read().decode("utf-8")
-        self.assertIn("SQLite", dashboard)
+        self.assertIn("帖</span>", dashboard)
         self.assertNotIn("__SHARED_UI_", dashboard)
         self.assertEqual(dashboard.count("function updateThemeButton()"), 1)
         self.assertNotIn('id="live-source"', dashboard)
