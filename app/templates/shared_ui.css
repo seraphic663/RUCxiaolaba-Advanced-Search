@@ -155,30 +155,60 @@ html[data-theme] .header #db-info { font-size: var(--ui-font-meta); }
 .settings-actions button { min-height: 32px; padding: 0 13px; border-radius: var(--ui-control-radius); border: 1px solid var(--ui-border); background: var(--ui-surface); color: var(--ui-text); cursor: pointer; font-size: var(--ui-font-control); }
 .settings-actions button.primary { border-color: var(--ui-accent); background: var(--ui-accent); color: var(--ui-on-accent); }
 
-#date-filter { display: inline-flex; min-width: 0; }
-#date-filter .date-filter-trigger { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-control-radius); background: var(--ui-surface); color: var(--ui-text); cursor: pointer; font-size: var(--ui-font-control); white-space: nowrap; }
+#date-filter { position: relative; display: inline-flex; min-width: 0; }
+#date-filter .date-filter-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-control-radius); background: var(--ui-surface); color: var(--ui-text); cursor: pointer; font-size: var(--ui-font-control); white-space: nowrap; }
 #date-filter .date-filter-trigger:hover,
 #date-filter .date-filter-trigger[aria-expanded="true"] { border-color: var(--ui-accent); color: var(--ui-accent); }
 #date-filter .date-filter-icon { color: var(--ui-accent); font-size: 1.05em; }
 #date-range-panel[hidden] { display: none !important; }
-#date-range-panel { max-width: 728px; margin: 8px auto 12px; padding: 13px 15px; border: 1px solid var(--ui-border); border-radius: 11px; background: var(--ui-surface); box-shadow: 0 8px 24px var(--ui-shadow); color: var(--ui-text); }
-#date-range-panel .date-range-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-#date-range-panel .date-range-title { font-size: 15px; font-weight: 650; }
-#date-range-panel .date-range-help { margin-top: 3px; color: var(--ui-muted); font-size: var(--ui-font-meta); }
-#date-range-panel .date-range-close { width: 28px; height: 28px; padding: 0; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-surface); color: var(--ui-muted); cursor: pointer; font-size: 17px; line-height: 1; }
-#date-range-panel .date-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 11px; }
-#date-range-panel .date-preset-button { min-height: 29px; padding: 4px 10px; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-surface); color: var(--ui-muted); cursor: pointer; font-size: var(--ui-font-control); white-space: nowrap; }
+#date-range-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 45; width: 324px; max-width: calc(100vw - 24px); margin: 0; padding: 12px; border: 1px solid var(--ui-border); border-radius: 11px; background: var(--ui-surface); box-shadow: 0 10px 28px var(--ui-shadow); color: var(--ui-text); white-space: normal; }
+#date-range-panel.align-right { left: auto; right: 0; }
+#date-range-panel .date-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#date-range-panel .date-preset-button { min-height: 28px; padding: 4px 10px; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-surface); color: var(--ui-muted); cursor: pointer; font-size: var(--ui-font-control); white-space: nowrap; }
 #date-range-panel .date-preset-button:hover,
 #date-range-panel .date-preset-button.active { border-color: var(--ui-accent); background: var(--ui-accent-soft); color: var(--ui-accent); }
-#date-range-panel .date-range-fields { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 9px; align-items: end; }
-#date-range-panel .date-range-fields label { display: grid; gap: 5px; min-width: 0; color: var(--ui-muted); font-size: var(--ui-font-meta); }
-#date-range-panel input[type="date"] { width: 100%; min-width: 0; min-height: 36px; padding: 5px 8px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: var(--ui-font-control); }
+#date-range-panel .date-range-fields { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 6px; align-items: center; }
+#date-range-panel input[type="date"] { width: 100%; min-width: 0; min-height: 32px; padding: 4px 6px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 12px; }
 #date-range-panel input[type="date"]:focus { outline: 2px solid color-mix(in srgb, var(--ui-accent) 18%, transparent); border-color: var(--ui-accent); }
-#date-range-panel .date-range-separator { padding-bottom: 9px; color: var(--ui-muted); font-size: var(--ui-font-control); }
-#date-range-panel .date-range-error { min-height: 18px; margin-top: 5px; color: var(--ui-danger-text); font-size: var(--ui-font-meta); }
-#date-range-panel .date-range-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 3px; }
-#date-range-panel .date-range-actions button { min-height: 31px; padding: 5px 12px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-surface); color: var(--ui-text); cursor: pointer; font-size: var(--ui-font-control); }
+#date-range-panel .date-range-separator { color: var(--ui-muted); font-size: 12px; }
+#date-range-panel .date-range-error { margin-top: 6px; color: var(--ui-danger-text); font-size: var(--ui-font-meta); }
+#date-range-panel .date-range-error:empty { display: none; }
+#date-range-panel .date-range-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 9px; }
+#date-range-panel .date-range-actions button { min-height: 29px; padding: 4px 12px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-surface); color: var(--ui-text); cursor: pointer; font-size: var(--ui-font-control); }
 #date-range-panel .date-range-actions button.primary { border-color: var(--ui-accent); background: var(--ui-accent); color: var(--ui-on-accent); }
+@media (max-width: 600px) {
+  #date-range-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 16px; width: auto; max-width: none; z-index: 60; padding: 14px; box-shadow: 0 12px 36px rgba(0,0,0,.32); }
+}
+
+/* Search history dropdown & bookmarks */
+.search-input-box { position: relative; flex: 1 1 240px; min-width: 0; }
+.search-history-popover[hidden] { display: none !important; }
+.search-history-popover { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 42; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: 10px; box-shadow: 0 10px 28px var(--ui-shadow); padding: 8px 10px; }
+.search-history-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; color: var(--ui-muted); }
+.search-history-clear { border: none; background: none; color: var(--ui-muted); cursor: pointer; font-size: 12px; padding: 0 2px; }
+.search-history-clear:hover { color: var(--ui-accent); }
+.search-history-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.search-history-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 8px; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-surface-2); color: var(--ui-text); font-size: 12.5px; cursor: pointer; }
+.search-history-chip:hover { border-color: var(--ui-accent); color: var(--ui-accent); }
+.search-history-chip .chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.search-history-chip .chip-del { border: none; background: none; color: var(--ui-muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; }
+.search-history-chip .chip-del:hover { color: var(--ui-danger-text); }
+
+.bookmark-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 32px; height: 32px; border: 1px solid var(--ui-border); border-radius: 50%; background: var(--ui-surface); color: var(--ui-muted); cursor: pointer; font-size: 16px; line-height: 1; }
+.bookmark-toggle:hover, .bookmark-toggle.has-items { border-color: var(--ui-accent); color: var(--ui-accent); }
+.bookmark-badge { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-on-accent); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.bookmark-badge:empty { display: none; }
+.bookmark-btn { border: none; background: none; color: var(--ui-muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 4px; flex-shrink: 0; }
+.bookmark-btn:hover, .bookmark-btn.saved { color: var(--ui-accent); }
+.bookmarks-list { max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.bookmark-item { padding: 9px 10px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-surface-2); font-size: 13px; }
+.bookmark-item-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ui-muted); margin-bottom: 4px; }
+.bookmark-item-text { color: var(--ui-text); line-height: 1.5; word-break: break-word; cursor: pointer; }
+.bookmark-item-text:hover { color: var(--ui-accent); }
+.bookmark-item-del { border: none; background: none; color: var(--ui-muted); cursor: pointer; font-size: 12px; padding: 0 4px; }
+.bookmark-item-del:hover { color: var(--ui-danger-text); }
+.empty-action-btn { margin-top: 10px; padding: 6px 14px; border: 1px solid var(--ui-accent); border-radius: 999px; background: var(--ui-surface); color: var(--ui-accent); cursor: pointer; font-size: 13px; }
+.empty-action-btn:hover { background: var(--ui-accent); color: var(--ui-on-accent); }
 
 html[data-theme] .search-wrap input,
 html[data-theme] .filter-bar input,

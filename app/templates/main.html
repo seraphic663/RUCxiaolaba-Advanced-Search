@@ -138,9 +138,22 @@ html.hide-stats .post-stats-inline { display: none; }
   <h1>RUC小喇叭 搜索</h1>
   <p>共 __TOTAL__ 条帖子</p>
   <div class="header-actions">
+    <button class="bookmark-toggle" id="bookmark-toggle" type="button" onclick="openBookmarks(openBookmarkedPost)" aria-label="收藏夹" title="收藏夹">★<span class="bookmark-badge" id="bookmark-badge"></span></button>
     <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="切换深色模式" title="切换深色模式"><span class="theme-icon">☾</span></button>
     <button class="settings-toggle" type="button" onclick="openSettings()" aria-label="界面设置" title="界面设置">⚙</button>
-    <a class="admin-link" href="/admin" title="管理面板">&#128274; 管理</a>
+  </div>
+</div>
+
+<div class="settings-backdrop" id="bookmarks-backdrop" onclick="if(event.target===this)closeBookmarks()">
+  <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="bookmarks-title">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <h3 id="bookmarks-title" style="margin:0;">我的收藏</h3>
+      <button type="button" class="search-history-clear" onclick="clearAllBookmarks(openBookmarkedPost)">清空</button>
+    </div>
+    <div class="bookmarks-list" id="bookmarks-list"></div>
+    <div class="settings-actions">
+      <button type="button" onclick="closeBookmarks()">关闭</button>
+    </div>
   </div>
 </div>
 
@@ -175,12 +188,15 @@ html.hide-stats .post-stats-inline { display: none; }
 </div>
 
 <div class="search-wrap">
-  <input type="text" id="q" placeholder="搜索关键词（空格分隔多个词），空着即显示最新..." autofocus>
+  <div class="search-input-box">
+    <input type="text" id="q" placeholder="搜索帖子，空格隔开多个词" autocomplete="off" autofocus>
+    <div class="search-history-popover" id="search-history-popover" hidden></div>
+  </div>
   <div class="search-scope-switch ui-flow" role="group" aria-label="搜索范围">
     <button type="button" id="scope-content" class="ui-choice active" aria-pressed="true" onclick="setSearchScope('content')">正文</button>
     <button type="button" id="scope-comments" class="ui-choice" aria-pressed="false" onclick="setSearchScope('comments')">评论</button>
     <button type="button" id="scope-all" class="ui-choice" aria-pressed="false" onclick="setSearchScope('all')">正文 + 评论</button>
-    <span class="search-scope-hint" id="scope-hint" aria-live="polite">只检索帖子正文</span>
+    <span class="search-scope-hint" id="scope-hint" aria-live="polite" hidden></span>
   </div>
 </div>
 
@@ -212,31 +228,25 @@ html.hide-stats .post-stats-inline { display: none; }
         <span id="date-filter-summary">今天</span>
         <span aria-hidden="true">⌄</span>
       </button>
+      <div class="date-range-panel" id="date-range-panel" hidden>
+        <div class="date-presets" role="group" aria-label="快捷时间范围">
+          <button type="button" class="date-preset-button" data-date-preset="1d">今天</button>
+          <button type="button" class="date-preset-button" data-date-preset="3d">近3天</button>
+          <button type="button" class="date-preset-button" data-date-preset="7d">近7天</button>
+          <button type="button" class="date-preset-button" data-date-preset="30d">近30天</button>
+          <button type="button" class="date-preset-button" data-date-preset="">全部</button>
+        </div>
+        <div class="date-range-fields">
+          <input type="date" id="date-from" aria-label="开始日期">
+          <span class="date-range-separator" aria-hidden="true">至</span>
+          <input type="date" id="date-to" aria-label="结束日期">
+        </div>
+        <div class="date-range-error" id="date-range-error" aria-live="polite"></div>
+        <div class="date-range-actions">
+          <button type="button" class="primary" id="date-range-apply">应用</button>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
-
-<div class="date-range-panel" id="date-range-panel" hidden>
-  <div class="date-range-heading">
-    <div><div class="date-range-title">按日期筛选</div><div class="date-range-help">筛选帖子发布时间；首尾日期均包含，留空表示不限制这一侧</div></div>
-    <button type="button" class="date-range-close" id="date-range-close" aria-label="关闭日期筛选">×</button>
-  </div>
-  <div class="date-presets" role="group" aria-label="快捷时间范围">
-    <button type="button" class="date-preset-button" data-date-preset="1d">今天</button>
-    <button type="button" class="date-preset-button" data-date-preset="3d">近3天</button>
-    <button type="button" class="date-preset-button" data-date-preset="7d">近7天</button>
-    <button type="button" class="date-preset-button" data-date-preset="30d">近30天</button>
-    <button type="button" class="date-preset-button" data-date-preset="">不限时间</button>
-  </div>
-  <div class="date-range-fields">
-    <label>开始日期<input type="date" id="date-from"></label>
-    <span class="date-range-separator" aria-hidden="true">至</span>
-    <label>结束日期<input type="date" id="date-to"></label>
-  </div>
-  <div class="date-range-error" id="date-range-error" aria-live="polite"></div>
-  <div class="date-range-actions">
-    <button type="button" id="date-range-clear">清除筛选</button>
-    <button type="button" class="primary" id="date-range-apply">应用日期</button>
   </div>
 </div>
 
@@ -247,7 +257,7 @@ html.hide-stats .post-stats-inline { display: none; }
 <div class="pagination" id="pagination"></div>
 
 <div class="info">
-  <a href="/">RUC小喇叭 第三方搜索</a> · 数据仅供研究使用
+  <a href="/">RUC小喇叭 第三方搜索</a> · 数据仅供研究使用 · <a href="/admin">管理</a>
   <br>时间跨度 __EARLIEST_TIME__ ~ __LATEST_TIME__ · 数据更新于 __CRAWL_TIME__
 </div>
 
@@ -297,13 +307,11 @@ function refreshPublicAccessControls() {
   var sourceStateVisible = !!publicAccessPolicy.deleted_records;
   document.getElementById('source-state-label').hidden = !sourceStateVisible;
   document.getElementById('filter-source-state').hidden = !sourceStateVisible;
-  document.getElementById('scope-hint').textContent = currentScope === 'all'
-    ? '检索帖子正文和公开评论'
-    : currentScope === 'comments'
-      ? '只检索公开评论'
-      : scopes.length
-        ? '只检索帖子正文'
-        : '当前未开放正文或评论搜索';
+  var hintEl = document.getElementById('scope-hint');
+  if (hintEl) {
+    hintEl.hidden = scopes.length > 0;
+    hintEl.textContent = scopes.length ? '' : '当前未开放正文或评论搜索';
+  }
 }
 refreshPublicAccessControls();
 
@@ -333,7 +341,7 @@ function parseJsonResponse(response) {
 // ===== Truncation =====
 function truncateContent(text) {
   if (TRUNCATE_LEN <= 0) return { truncated: false, preview: text, full: text };
-  if (text.length <= TRUNCATE_LEN) return { truncated: false, preview: text, full: text };
+  if (text.length <= TRUNCATE_LEN + 30) return { truncated: false, preview: text, full: text };
   return { truncated: true, preview: text.substring(0, TRUNCATE_LEN) + '...', full: text };
 }
 
@@ -358,16 +366,21 @@ function renderPost(post, index, highlight) {
   _postData[index] = { fullContent: fullContent, postId: post.id, commentCount: visibleCommentCount };
   _contentState[index] = false;
 
-  // ---- Header: [category] user #ID ······ time ----
+  // ---- Header: [category] user #ID ······ time ☆ ----
+  var catHtml = post.category ? '<span class="post-cat">' + escapeHtml(post.category) + '</span>' : '';
+  var saved = isPostBookmarked(post.id);
   let hdrHtml = '<div class="post-header">' +
     '<div class="left">' +
-      '<span class="post-cat">' + escapeHtml(post.category || '?') + '</span>' +
-      '<span class="post-user">' + escapeHtml(post.user || '?') + '</span>' +
+      catHtml +
+      '<span class="post-user">' + escapeHtml(post.user || '匿名') + '</span>' +
       renderIdentityStatus(post) +
-      (post.source_state === 'deleted_or_unavailable' ? '<span class="source-state-pill">已删除/不可访问</span>' : '') +
+      (post.source_state === 'deleted_or_unavailable' ? '<span class="source-state-pill">已删除</span>' : '') +
       '<span class="post-id">#' + escapeHtml(post.id) + '</span>' +
     '</div>' +
-    '<span class="post-time-right">' + escapeHtml(post.time || '') + '</span>' +
+    '<div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">' +
+      '<span class="post-time-right">' + escapeHtml(post.time || '') + '</span>' +
+      '<button type="button" class="bookmark-btn' + (saved ? ' saved' : '') + '" data-pid="' + escapeHtml(post.id) + '" onclick="event.stopPropagation(); toggleCardBookmark(' + index + ', this)" title="' + (saved ? '取消收藏' : '收藏帖子') + '">' + (saved ? '★' : '☆') + '</button>' +
+    '</div>' +
   '</div>';
 
   // ---- Content ----
@@ -399,8 +412,8 @@ function renderPost(post, index, highlight) {
   }
 
   bottomRowHtml += '<span class="post-stats-inline">' +
-      '<span>&#10084; ' + (post.stars||0) + '</span>' +
-      (publicAccessPolicy.comments_view ? '<span>&#128172; ' + (post.comments||0) + '</span>' : '') +
+      (post.stars > 0 ? '<span>&#10084; ' + post.stars + '</span>' : '') +
+      (!visibleCommentCount && publicAccessPolicy.comments_view && post.comments > 0 ? '<span>&#128172; ' + post.comments + '</span>' : '') +
     '</span>' +
   '</div>';
 
@@ -669,7 +682,12 @@ function fetchResults() {
         var emptyMessage = currentScope === 'all'
           ? '没有找到匹配的帖子或评论'
           : '没有找到匹配的帖子';
-        resultsEl.innerHTML = '<div class="empty"><div class="icon">&#128269;</div><div class="text">' + emptyMessage + '</div></div>';
+        var dateRoot = document.getElementById('date-filter');
+        var activeDate = dateRoot && (dateRoot.dataset.preset || dateRoot.dataset.from || dateRoot.dataset.to);
+        var dateAction = activeDate
+          ? '<div><button type="button" class="empty-action-btn" onclick="clearDateAndSearch()">当前限制了时间 · 点此搜全部时间</button></div>'
+          : '';
+        resultsEl.innerHTML = '<div class="empty"><div class="icon">&#128269;</div><div class="text">' + emptyMessage + '</div>' + dateAction + '</div>';
       } else {
         _postData = {};
         _contentState = {};
@@ -718,16 +736,56 @@ function renderPagination(data) {
   html += '<span class="page-info">/ ' + total + ' 页</span>';
 
   html += '<button ' + (currentPage >= total ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage + 1) + ')">下一页 &#187;</button>';
-
-  html += ' <span class="total-pages">共 ' + total + ' 页</span>';
   pgEl.innerHTML = html;
 }
 
 // ===== Init =====
+function toggleCardBookmark(index, btnEl) {
+  var resultsEl = document.getElementById('results');
+  var pageData = resultsEl && resultsEl._pageData;
+  var post = pageData && pageData.results && pageData.results[index];
+  if (post) togglePostBookmark(post, btnEl);
+}
+
+function clearDateAndSearch() {
+  var root = document.getElementById('date-filter');
+  if (root && typeof root._clearDateFilter === 'function') root._clearDateFilter();
+}
+
+function openBookmarkedPost(postId) {
+  var root = document.getElementById('date-filter');
+  if (root) {
+    root.dataset.from = '';
+    root.dataset.to = '';
+    root.dataset.preset = '';
+    var summary = document.getElementById('date-filter-summary');
+    if (summary) summary.textContent = '全部';
+  }
+  searchById(postId);
+}
+
 document.getElementById('q').addEventListener('input', function() {
   clearTimeout(this._timer);
-  this._timer = setTimeout(doSearch, 250);
+  this._timer = setTimeout(function() {
+    var val = document.getElementById('q').value.trim();
+    if (val) recordSearchHistory(val);
+    doSearch();
+  }, 250);
 });
+document.getElementById('q').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') {
+    var val = this.value.trim();
+    if (val) recordSearchHistory(val);
+    var pop = document.getElementById('search-history-popover');
+    if (pop) pop.hidden = true;
+    doSearch();
+  }
+});
+setupSearchHistory(
+  document.getElementById('q'),
+  document.getElementById('search-history-popover'),
+  function() { doSearch(); }
+);
 
 var categoryTimer = null;
 document.getElementById('filter-category').addEventListener('input', function() {
@@ -763,6 +821,7 @@ function searchById(postId) {
 
 document.addEventListener('DOMContentLoaded', function() {
   updateThemeButton();
+  updateBookmarkBadge();
   fetchResults();
 });
 setupDateFilter(doSearch);

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.repositories.connections import connect_readonly
@@ -41,6 +41,7 @@ class PostRepository:
             "earliest": row["earliest"] or "?",
             "latest": row["latest"] or "?",
             "crawl_time": datetime.fromtimestamp(
-                self.posts_db.stat().st_mtime
+                self.posts_db.stat().st_mtime,
+                timezone(timedelta(hours=8)),
             ).strftime("%Y-%m-%d %H:%M"),
         }

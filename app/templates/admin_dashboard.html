@@ -113,6 +113,7 @@ mark { background: #fff0b3; color: #111; padding: 0 2px; border-radius: 2px; }
   <h2>&#128274; 管理搜索</h2>
   <div class="nav">
     <span id="db-info">__CSV_SOURCE__ · __TOTAL__帖</span>
+    <button class="bookmark-toggle" id="bookmark-toggle" type="button" onclick="openBookmarks(openBookmarkedPost)" aria-label="收藏夹" title="收藏夹">★<span class="bookmark-badge" id="bookmark-badge"></span></button>
     <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="切换深色模式" title="切换深色模式"><span class="theme-icon">☾</span></button>
     <button class="settings-toggle" type="button" onclick="openSettings()" aria-label="界面设置" title="界面设置">⚙</button>
     <a href="/admin/ai-search">AI 检索</a>
@@ -170,11 +171,26 @@ mark { background: #fff0b3; color: #111; padding: 0 2px; border-radius: 2px; }
 </div>
 
 
+<div class="settings-backdrop" id="bookmarks-backdrop" onclick="if(event.target===this)closeBookmarks()">
+  <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="bookmarks-title">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <h3 id="bookmarks-title" style="margin:0;">我的收藏</h3>
+      <button type="button" class="search-history-clear" onclick="clearAllBookmarks(openBookmarkedPost)">清空</button>
+    </div>
+    <div class="bookmarks-list" id="bookmarks-list"></div>
+    <div class="settings-actions">
+      <button type="button" onclick="closeBookmarks()">关闭</button>
+    </div>
+  </div>
+</div>
+
 <div class="filters">
   <div class="filter-row primary ui-flow">
-    <input type="text" id="q" placeholder="搜索关键词（空格 AND）..." autofocus>
+    <div class="search-input-box">
+      <input type="text" id="q" placeholder="搜索关键词，空格隔开多个词" autocomplete="off" autofocus>
+      <div class="search-history-popover" id="search-history-popover" hidden></div>
+    </div>
     <button onclick="startSearch()">搜索</button>
-    <span class="search-mode-pill" id="search-mode">正文检索</span>
   </div>
   <div class="filter-row control-groups ui-flow">
     <div class="control-group select-group ui-flow">
@@ -185,6 +201,24 @@ mark { background: #fff0b3; color: #111; padding: 0 2px; border-radius: 2px; }
           <span id="date-filter-summary">今天</span>
           <span aria-hidden="true">⌄</span>
         </button>
+        <div class="date-range-panel" id="date-range-panel" hidden>
+          <div class="date-presets" role="group" aria-label="快捷时间范围">
+            <button type="button" class="date-preset-button" data-date-preset="1d">今天</button>
+            <button type="button" class="date-preset-button" data-date-preset="3d">近3天</button>
+            <button type="button" class="date-preset-button" data-date-preset="7d">近7天</button>
+            <button type="button" class="date-preset-button" data-date-preset="30d">近30天</button>
+            <button type="button" class="date-preset-button" data-date-preset="">全部</button>
+          </div>
+          <div class="date-range-fields">
+            <input type="date" id="date-from" aria-label="开始日期">
+            <span class="date-range-separator" aria-hidden="true">至</span>
+            <input type="date" id="date-to" aria-label="结束日期">
+          </div>
+          <div class="date-range-error" id="date-range-error" aria-live="polite"></div>
+          <div class="date-range-actions">
+            <button type="button" class="primary" id="date-range-apply">应用</button>
+          </div>
+        </div>
       </div>
       <select id="identity"><option value="">匿名/实名</option><option value="anonymous">仅看匿名帖</option><option value="real">仅看实名帖</option></select>
       <select id="source-state"><option value="all">正常及已删除</option><option value="available">仅正常</option><option value="deleted">仅已删除</option></select>
@@ -192,8 +226,8 @@ mark { background: #fff0b3; color: #111; padding: 0 2px; border-radius: 2px; }
       <datalist id="category-options"></datalist>
     </div>
     <div class="control-group field-group ui-flow">
-      <label class="field-toggle ui-choice"><input type="checkbox" id="sc-body" checked>正文/帖子侧</label>
-      <label class="field-toggle ui-choice"><input type="checkbox" id="sc-cmt">评论侧</label>
+      <label class="field-toggle ui-choice"><input type="checkbox" id="sc-body" checked>正文</label>
+      <label class="field-toggle ui-choice"><input type="checkbox" id="sc-cmt">评论</label>
       <label class="field-toggle ui-choice"><input type="checkbox" id="sc-uid">用户ID</label>
       <label class="field-toggle ui-choice"><input type="checkbox" id="sc-post">帖子号</label>
       <label class="field-toggle ui-choice"><input type="checkbox" id="sc-name">昵称</label>
@@ -201,29 +235,6 @@ mark { background: #fff0b3; color: #111; padding: 0 2px; border-radius: 2px; }
     <div class="control-group match-group ui-flow">
       <select class="match-select" id="id-match" aria-label="用户ID匹配方式"><option value="exact">用户ID精确</option><option value="contains">用户ID包含</option></select>
       <select class="match-select" id="name-match" aria-label="昵称匹配方式"><option value="exact">昵称精确</option><option value="contains">昵称包含</option></select>
-    </div>
-  </div>
-  <div class="date-range-panel" id="date-range-panel" hidden>
-    <div class="date-range-heading">
-      <div><div class="date-range-title">按日期筛选</div><div class="date-range-help">筛选帖子发布时间；首尾日期均包含，留空表示不限制这一侧</div></div>
-      <button type="button" class="date-range-close" id="date-range-close" aria-label="关闭日期筛选">×</button>
-    </div>
-    <div class="date-presets" role="group" aria-label="快捷时间范围">
-      <button type="button" class="date-preset-button" data-date-preset="1d">今天</button>
-      <button type="button" class="date-preset-button" data-date-preset="3d">近3天</button>
-      <button type="button" class="date-preset-button" data-date-preset="7d">近7天</button>
-      <button type="button" class="date-preset-button" data-date-preset="30d">近30天</button>
-      <button type="button" class="date-preset-button" data-date-preset="">不限时间</button>
-    </div>
-    <div class="date-range-fields">
-      <label>开始日期<input type="date" id="date-from"></label>
-      <span class="date-range-separator" aria-hidden="true">至</span>
-      <label>结束日期<input type="date" id="date-to"></label>
-    </div>
-    <div class="date-range-error" id="date-range-error" aria-live="polite"></div>
-    <div class="date-range-actions">
-      <button type="button" id="date-range-clear">清除筛选</button>
-      <button type="button" class="primary" id="date-range-apply">应用日期</button>
     </div>
   </div>
 </div>
@@ -310,6 +321,10 @@ function savePublicAccessSettings() {
 }
 
 function startSearch() {
+  var qVal = document.getElementById('q').value.trim();
+  if (qVal) recordSearchHistory(qVal);
+  var pop = document.getElementById('search-history-popover');
+  if (pop) pop.hidden = true;
   currentPage = 1;
   cursorPages = [{offset: 0, matchedBefore: 0}];
   pageCache = {};
@@ -453,7 +468,7 @@ function doSearch() {
 function truncateContent(text) {
   text = text || '';
   if (TRUNCATE_LEN <= 0) return { truncated: false, preview: text };
-  if (text.length <= TRUNCATE_LEN) return { truncated: false, preview: text };
+  if (text.length <= TRUNCATE_LEN + 30) return { truncated: false, preview: text };
   return { truncated: true, preview: text.substring(0, TRUNCATE_LEN) + '...' };
 }
 
@@ -487,10 +502,13 @@ function renderResults(data) {
     var expandText = textState.truncated
       ? '<div class="text-expand-bar"><span class="text-expand-btn" id="text-btn-' + idx + '" onclick="event.stopPropagation(); toggleContent(' + idx + ')">▶ 展开全文 (' + fullContent.length + '字)</span></div>'
       : '';
+    var saved = isPostBookmarked(p.id);
+    var catPrefix = p.category ? escapeHtml(p.category) + ' &middot; ' : '';
     html += '<div class="result-row">';
     html += '<div class="top"><span class="uid">ID:' + idTag + postIdentity + sourceTag + '</span>' +
       '<span class="uname" style="color:#777">' + nameTag + '</span>' +
-      '<span class="meta">' + (p.category||'?') + ' &middot; #' + p.id + ' &middot; ' + (p.time||'?').slice(0,16) + '</span></div>';
+      '<span class="meta">' + catPrefix + '#' + p.id + ' &middot; ' + (p.time||'').slice(0,16) +
+      ' <button type="button" class="bookmark-btn' + (saved ? ' saved' : '') + '" data-pid="' + escapeHtml(p.id) + '" onclick="event.stopPropagation(); toggleAdminBookmark(' + idx + ', this)" title="' + (saved ? '取消收藏' : '收藏帖子') + '">' + (saved ? '★' : '☆') + '</button></span></div>';
     if (isDeleted) {
       var savedRows = p.archived_comment_rows || 0;
       var savedText = savedRows > 0
@@ -499,7 +517,9 @@ function renderResults(data) {
       var detailText = p.crawl_status === 'list_only' && !fullContent
         ? '本站仅保存了列表记录，正文详情未抓取。'
         : '';
-      html += '<div class="deleted-note">源端已删除或不可访问；删除前最后观察到 ' + (p.comments||0) + ' 条评论。' + savedText + detailText + '</div>';
+      html += '<div class="deleted-note">原帖已删 · 删除前 ' + (p.comments||0) + ' 条评论' +
+        (p.archived_comment_rows > 0 ? '（已存档 ' + p.archived_comment_rows + ' 条）' : '') +
+        (p.crawl_status === 'list_only' ? ' · 仅存列表快照' : '') + '</div>';
     }
     html += '<div class="' + textClass + '" id="text-' + idx + '"' + textClick + '>' + currentHighlights.text(textShown) + '</div>';
     html += expandText;
@@ -668,31 +688,31 @@ document.getElementById('q').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') startSearch();
 });
 
+function toggleAdminBookmark(idx, btnEl) {
+  var data = document.getElementById('results')._data;
+  var post = data && data.results && data.results[idx];
+  if (post) togglePostBookmark(post, btnEl);
+}
+
 function updateSearchMode() {
-  var fields = [];
-  var locations = [];
-  var hasIdentityField = document.getElementById('sc-uid').checked ||
-    document.getElementById('sc-post').checked ||
-    document.getElementById('sc-name').checked;
-  if (document.getElementById('sc-uid').checked) {
-    fields.push('用户ID' + (document.getElementById('id-match').value === 'contains' ? '包含' : '精确'));
-  }
-  if (document.getElementById('sc-post').checked) fields.push('帖子号精确');
-  if (document.getElementById('sc-name').checked) {
-    fields.push('昵称' + (document.getElementById('name-match').value === 'contains' ? '包含' : '精确'));
-  }
-  if (document.getElementById('sc-body').checked) locations.push('帖子侧');
-  if (document.getElementById('sc-cmt').checked) locations.push('评论侧');
-  if (!hasIdentityField) {
-    fields.push('文本');
-  }
-  var mode = fields.join(' + ');
-  if (!document.getElementById('sc-post').checked || fields.length > 1) {
-    mode += ' · 范围：' + (locations.length ? locations.join('+') : '帖子侧');
-  }
-  document.getElementById('search-mode').textContent = mode;
   document.getElementById('id-match').classList.toggle('active', document.getElementById('sc-uid').checked);
   document.getElementById('name-match').classList.toggle('active', document.getElementById('sc-name').checked);
+}
+
+function openBookmarkedPost(postId) {
+  var root = document.getElementById('date-filter');
+  if (root) {
+    root.dataset.from = '';
+    root.dataset.to = '';
+    root.dataset.preset = '';
+    var summary = document.getElementById('date-filter-summary');
+    if (summary) summary.textContent = '全部';
+  }
+  document.getElementById('q').value = postId;
+  ['body', 'cmt', 'uid', 'post', 'name'].forEach(function(field) {
+    document.getElementById('sc-' + field).checked = field === 'body' || field === 'post';
+  });
+  startSearch();
 }
 
 document.getElementById('sc-uid').addEventListener('change', function() {
@@ -731,6 +751,12 @@ document.getElementById('category').addEventListener('input', function() {
   categoryTimer = setTimeout(startSearch, 350);
 });
 updateSearchMode();
+updateBookmarkBadge();
+setupSearchHistory(
+  document.getElementById('q'),
+  document.getElementById('search-history-popover'),
+  function() { startSearch(); }
+);
 var linkedPost = new URLSearchParams(window.location.search).get('post');
 if (linkedPost && linkedPost.length <= 128) {
   document.getElementById('date-filter').dataset.preset = '';

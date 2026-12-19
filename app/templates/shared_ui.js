@@ -153,7 +153,7 @@ function setupDateFilter(onChange) {
     else if (to) summary.textContent = '截至 ' + to;
     else {
       var active = panel.querySelector('[data-date-preset="' + preset + '"]');
-      summary.textContent = active ? active.textContent.trim() : '不限时间';
+      summary.textContent = active ? active.textContent.trim() : '全部';
     }
 
     panel.querySelectorAll('[data-date-preset]').forEach(function(button) {
@@ -170,8 +170,15 @@ function setupDateFilter(onChange) {
       fromInput.value = root.dataset.from || '';
       toInput.value = root.dataset.to || '';
       error.textContent = '';
+      panel.classList.remove('align-right');
     }
     panel.hidden = !opening;
+    if (opening && window.innerWidth > 600) {
+      var rect = panel.getBoundingClientRect();
+      if (rect.right > window.innerWidth - 12) {
+        panel.classList.add('align-right');
+      }
+    }
     trigger.setAttribute('aria-expanded', opening ? 'true' : 'false');
   });
 
@@ -209,7 +216,29 @@ function setupDateFilter(onChange) {
     if (typeof onChange === 'function') onChange();
   });
 
-  document.getElementById('date-range-clear').addEventListener('click', function() {
+  var clearBtn = document.getElementById('date-range-clear');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function() {
+      root.dataset.from = '';
+      root.dataset.to = '';
+      root.dataset.preset = '';
+      fromInput.value = '';
+      toInput.value = '';
+      error.textContent = '';
+      updateView();
+      closePanel(false);
+      if (typeof onChange === 'function') onChange();
+    });
+  }
+
+  var closeBtn = document.getElementById('date-range-close');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', function() {
+      closePanel(true);
+    });
+  }
+
+  root._clearDateFilter = function() {
     root.dataset.from = '';
     root.dataset.to = '';
     root.dataset.preset = '';
@@ -219,11 +248,7 @@ function setupDateFilter(onChange) {
     updateView();
     closePanel(false);
     if (typeof onChange === 'function') onChange();
-  });
-
-  document.getElementById('date-range-close').addEventListener('click', function() {
-    closePanel(true);
-  });
+  };
 
   document.addEventListener('click', function(event) {
     if (!panel.hidden && !root.contains(event.target) && !panel.contains(event.target)) {
@@ -285,4 +310,222 @@ function renderVoteBlock(post) {
     '</div>' +
     '<div class="vote-options">' + rowsHtml + '</div>' +
   '</div>';
+}
+
+// ===== Local Search History (no login required) =====
+var SEARCH_HISTORY_KEY = 'rucxlb-search-history';
+var SEARCH_HISTORY_MAX = 12;
+
+function loadSearchHistory() {
+  try {
+    var list = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]');
+    return Array.isArray(list) ? list.filter(function(x) { return typeof x === 'string' && x.trim(); }) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveSearchHistory(list) {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list.slice(0, SEARCH_HISTORY_MAX)));
+  } catch (e) {}
+}
+
+function recordSearchHistory(query) {
+  var q = String(query || '').trim();
+  if (!q || q.length > 100) return;
+  var list = loadSearchHistory().filter(function(item) { return item !== q; });
+  list.unshift(q);
+  saveSearchHistory(list);
+}
+
+function setupSearchHistory(inputEl, popoverEl, onSelect) {
+  if (!inputEl || !popoverEl) return;
+
+  function render() {
+    var list = loadSearchHistory();
+    if (!list.length) {
+      popoverEl.hidden = true;
+      popoverEl.innerHTML = '';
+      return;
+    }
+    var chips = list.map(function(q, idx) {
+      return '<span class="search-history-chip" data-idx="' + idx + '">' +
+        '<span class="chip-text">' + escapeHtml(q) + '</span>' +
+        '<button type="button" class="chip-del" data-del="' + idx + '" aria-label="删除">×</button>' +
+      '</span>';
+    }).join('');
+    popoverEl.innerHTML =
+      '<div class="search-history-head"><span>最近搜索</span><button type="button" class="search-history-clear">清空</button></div>' +
+      '<div class="search-history-list">' + chips + '</div>';
+    popoverEl.hidden = false;
+  }
+
+  function hide() {
+    popoverEl.hidden = true;
+  }
+
+  inputEl.addEventListener('focus', function() {
+    if (!inputEl.value.trim()) render();
+  });
+  inputEl.addEventListener('input', function() {
+    if (!inputEl.value.trim()) render();
+    else hide();
+  });
+  popoverEl.addEventListener('mousedown', function(e) {
+    e.preventDefault();
+  });
+  popoverEl.addEventListener('click', function(e) {
+    var clearBtn = e.target.closest('.search-history-clear');
+    if (clearBtn) {
+      saveSearchHistory([]);
+      hide();
+      return;
+    }
+    var delBtn = e.target.closest('.chip-del');
+    if (delBtn) {
+      var idx = Number(delBtn.getAttribute('data-del'));
+      var list = loadSearchHistory();
+      list.splice(idx, 1);
+      saveSearchHistory(list);
+      render();
+      return;
+    }
+    var chip = e.target.closest('.search-history-chip');
+    if (chip) {
+      var idx2 = Number(chip.getAttribute('data-idx'));
+      var q = loadSearchHistory()[idx2];
+      if (q) {
+        inputEl.value = q;
+        hide();
+        if (typeof onSelect === 'function') onSelect(q);
+      }
+    }
+  });
+  document.addEventListener('click', function(e) {
+    if (!popoverEl.hidden && e.target !== inputEl && !popoverEl.contains(e.target)) hide();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && !popoverEl.hidden) hide();
+  });
+}
+
+// ===== Local Bookmarks (no login required) =====
+var BOOKMARKS_KEY = 'rucxlb-bookmarks';
+var BOOKMARKS_MAX = 100;
+
+function loadBookmarks() {
+  try {
+    var list = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+    return Array.isArray(list) ? list.filter(function(x) { return x && x.id; }) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveBookmarks(list) {
+  try {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list.slice(0, BOOKMARKS_MAX)));
+  } catch (e) {}
+}
+
+function isPostBookmarked(postId) {
+  var pid = String(postId || '');
+  return loadBookmarks().some(function(item) { return String(item.id) === pid; });
+}
+
+function updateBookmarkBadge() {
+  var count = loadBookmarks().length;
+  var badge = document.getElementById('bookmark-badge');
+  var toggle = document.getElementById('bookmark-toggle');
+  if (badge) badge.textContent = count > 0 ? String(count) : '';
+  if (toggle) toggle.classList.toggle('has-items', count > 0);
+}
+
+function togglePostBookmark(post, btnEl) {
+  if (!post || !post.id) return false;
+  var pid = String(post.id);
+  var list = loadBookmarks();
+  var idx = list.findIndex(function(item) { return String(item.id) === pid; });
+  var saved;
+  if (idx >= 0) {
+    list.splice(idx, 1);
+    saved = false;
+  } else {
+    list.unshift({
+      id: pid,
+      content: String(post.content || '').slice(0, 180),
+      category: String(post.category || ''),
+      time: String(post.time || ''),
+      savedAt: Date.now()
+    });
+    saved = true;
+  }
+  saveBookmarks(list);
+  updateBookmarkBadge();
+  if (btnEl) {
+    btnEl.classList.toggle('saved', saved);
+    btnEl.textContent = saved ? '★' : '☆';
+    btnEl.title = saved ? '取消收藏' : '收藏帖子';
+  }
+  return saved;
+}
+
+function renderBookmarksModal(onOpenPost) {
+  var listEl = document.getElementById('bookmarks-list');
+  if (!listEl) return;
+  var list = loadBookmarks();
+  if (!list.length) {
+    listEl.innerHTML = '<div style="color:var(--ui-muted);text-align:center;padding:24px 8px;font-size:13px;">还没有收藏的帖子，点击帖子右上角 ☆ 即可收藏（仅保存在本机浏览器）</div>';
+    return;
+  }
+  listEl.innerHTML = list.map(function(item) {
+    var meta = (item.category ? '[' + escapeHtml(item.category) + '] ' : '') +
+      '#' + escapeHtml(item.id) + (item.time ? ' · ' + escapeHtml(item.time) : '');
+    return '<div class="bookmark-item" data-pid="' + escapeHtml(item.id) + '">' +
+      '<div class="bookmark-item-meta"><span>' + meta + '</span>' +
+      '<button type="button" class="bookmark-item-del" data-del-pid="' + escapeHtml(item.id) + '">移除</button></div>' +
+      '<div class="bookmark-item-text" data-open-pid="' + escapeHtml(item.id) + '">' + escapeHtml(item.content || '(无正文)') + '</div>' +
+    '</div>';
+  }).join('');
+  listEl.onclick = function(e) {
+    var del = e.target.closest('[data-del-pid]');
+    if (del) {
+      var pid = del.getAttribute('data-del-pid');
+      saveBookmarks(loadBookmarks().filter(function(x) { return String(x.id) !== pid; }));
+      updateBookmarkBadge();
+      renderBookmarksModal(onOpenPost);
+      document.querySelectorAll('.bookmark-btn[data-pid="' + pid + '"]').forEach(function(b) {
+        b.classList.remove('saved');
+        b.textContent = '☆';
+      });
+      return;
+    }
+    var open = e.target.closest('[data-open-pid]');
+    if (open && typeof onOpenPost === 'function') {
+      closeBookmarks();
+      onOpenPost(open.getAttribute('data-open-pid'));
+    }
+  };
+}
+
+function openBookmarks(onOpenPost) {
+  renderBookmarksModal(onOpenPost);
+  var backdrop = document.getElementById('bookmarks-backdrop');
+  if (backdrop) backdrop.classList.add('open');
+}
+
+function closeBookmarks() {
+  var backdrop = document.getElementById('bookmarks-backdrop');
+  if (backdrop) backdrop.classList.remove('open');
+}
+
+function clearAllBookmarks(onOpenPost) {
+  saveBookmarks([]);
+  updateBookmarkBadge();
+  renderBookmarksModal(onOpenPost);
+  document.querySelectorAll('.bookmark-btn.saved').forEach(function(b) {
+    b.classList.remove('saved');
+    b.textContent = '☆';
+  });
 }
