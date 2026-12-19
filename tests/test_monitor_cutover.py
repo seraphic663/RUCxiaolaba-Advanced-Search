@@ -61,7 +61,7 @@ class MonitorCutoverTest(unittest.TestCase):
 
             self.assertEqual(
                 [row["post_id"] for row in rows],
-                ["old-urgent", "old-refresh", "new-coverage"],
+                ["old-urgent", "new-coverage", "old-refresh"],
             )
 
     def test_prepare_monitor_cutover_persists_the_queue_boundary_once(self):

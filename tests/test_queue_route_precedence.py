@@ -108,6 +108,136 @@ class QueueRoutePrecedenceTest(unittest.TestCase):
 
         self.assertEqual(row[0], TASK_ID_FOLLOWUP)
 
+    def test_t0_list_only_beats_t1_full_and_scores_by_delta_and_recency(self):
+        from datetime import datetime, timedelta, timezone
+
+        china_tz = timezone(timedelta(hours=8))
+        now_bj = datetime.now(china_tz)
+        t_recent = (now_bj - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+        t_mid = (now_bj - timedelta(hours=30)).strftime("%Y-%m-%d %H:%M:%S")
+        t_old = (now_bj - timedelta(days=10)).strftime("%Y-%m-%d %H:%M:%S")
+        fresh_cutoff = (now_bj - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
+
+        with SQLitePostStore(self.db) as store:
+            # T1 full post with huge delta (already fetched info once)
+            store.upsert_post(
+                {"id": "201", "content": "full", "create_time": t_mid, "comment_count": 2},
+                [],
+                commit=False,
+            )
+            store.enqueue_crawler_candidate(
+                post_id="201",
+                source="lists2",
+                priority=0,
+                list_create_time=t_mid,
+                list_update_time=t_recent,
+                list_comment_count=20,
+                db_comment_count=2,
+                reason="comment_changed",
+                commit=False,
+            )
+            # T0 list_only post bumped to priority=0 by lists2 (never fetched info!)
+            store.upsert_list_stub(
+                {"id": "202", "content": "stub", "create_time": t_mid, "comment_count": 2},
+                source="lists2",
+                commit=False,
+            )
+            store.enqueue_crawler_candidate(
+                post_id="202",
+                source="lists2",
+                priority=0,
+                list_create_time=t_mid,
+                list_update_time=t_recent,
+                list_comment_count=2,
+                db_comment_count=0,
+                reason="comment_changed",
+                commit=False,
+            )
+            # T0 list_only fresher & hotter post (within 72h)
+            store.upsert_list_stub(
+                {"id": "203", "content": "hot stub", "create_time": t_recent, "comment_count": 8},
+                source="lists",
+                commit=False,
+            )
+            store.enqueue_crawler_candidate(
+                post_id="203",
+                source="lists",
+                priority=10,
+                list_create_time=t_recent,
+                list_update_time=t_recent,
+                list_comment_count=8,
+                db_comment_count=None,
+                reason="new_post",
+                commit=False,
+            )
+            # T0 list_only > 72h old post (backlog)
+            store.upsert_list_stub(
+                {"id": "204", "content": "old stub", "create_time": t_old, "comment_count": 15},
+                source="lists",
+                commit=False,
+            )
+            store.enqueue_crawler_candidate(
+                post_id="204",
+                source="lists",
+                priority=10,
+                list_create_time=t_old,
+                list_update_time=t_old,
+                list_comment_count=15,
+                db_comment_count=None,
+                reason="new_post",
+                commit=False,
+            )
+            # T0 list_only zero-comment fresh post
+            store.upsert_list_stub(
+                {"id": "205", "content": "quiet stub", "create_time": t_recent, "comment_count": 0},
+                source="lists",
+                commit=False,
+            )
+            store.enqueue_crawler_candidate(
+                post_id="205",
+                source="lists",
+                priority=40,
+                list_create_time=t_recent,
+                list_update_time=t_recent,
+                list_comment_count=0,
+                db_comment_count=None,
+                reason="new_post",
+                commit=False,
+            )
+            # T1 partial post (already probed info once, 77 comments in DB, +1 new)
+            store.upsert_post(
+                {"id": "206", "content": "partial", "create_time": t_mid, "comment_count": 77},
+                [],
+                commit=False,
+            )
+            store.conn.execute("update posts set crawl_status='partial' where id='206'")
+            store.enqueue_crawler_candidate(
+                post_id="206",
+                source="lists2",
+                priority=0,
+                list_create_time=t_mid,
+                list_update_time=t_recent,
+                list_comment_count=78,
+                db_comment_count=77,
+                reason="comment_changed",
+                commit=False,
+            )
+            store.conn.commit()
+
+            rows = store.next_crawler_queue_items(
+                6,
+                refresh_limit=2,
+                fresh_coverage_after=fresh_cutoff,
+            )
+
+        ids = [row["post_id"] for row in rows]
+        # 1) Fresh 72h non-zero pure list_only T0 first, ordered by score (203 > 202)
+        self.assertEqual(ids[:2], ["203", "202"])
+        # 2) All T0 (203, 202, 204, 205) precede both T1 full (201) and T1 partial (206)
+        self.assertEqual(set(ids[:4]), {"202", "203", "204", "205"})
+        # 3) Within T1, higher delta (201: +18) beats low delta (206: +1)
+        self.assertEqual(ids[4:], ["201", "206"])
+
 
 if __name__ == "__main__":
     unittest.main()

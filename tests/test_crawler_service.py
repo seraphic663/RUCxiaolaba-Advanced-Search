@@ -1548,7 +1548,7 @@ class CrawlerServiceTest(unittest.TestCase):
                 reason="new_post",
             )
             rows = store.next_crawler_queue_items(3)
-        self.assertEqual([row["post_id"] for row in rows], ["602", "603", "601"])
+        self.assertEqual([row["post_id"] for row in rows], ["603", "601", "602"])
 
     def test_queue_refresh_cap_reserves_detail_slots_for_unfetched_ids(self):
         with SQLitePostStore(self.db) as store:
@@ -1586,8 +1586,8 @@ class CrawlerServiceTest(unittest.TestCase):
                     reason="new_post",
                 )
             rows = store.next_crawler_queue_items(12, refresh_limit=4)
-        self.assertEqual(sum(row["priority"] == 0 for row in rows), 4)
-        self.assertEqual(sum(row["priority"] > 0 for row in rows), 8)
+        self.assertEqual(sum(row["priority"] == 0 for row in rows), 3)
+        self.assertEqual(sum(row["priority"] > 0 for row in rows), 9)
         self.assertEqual(sum(row["priority"] >= 40 for row in rows), 1)
         self.assertEqual(len({row["post_id"] for row in rows}), 12)
 
@@ -1656,27 +1656,27 @@ class CrawlerServiceTest(unittest.TestCase):
             stop_after_misses=2,
         )
         self.assertEqual(stats["refresh_limit"], 4)
-        self.assertEqual(stats["selected_refresh"], 4)
-        self.assertEqual(stats["selected_coverage"], 4)
-        self.assertEqual(stats["selected_fresh_coverage"], 2)
-        self.assertEqual(stats["selected_backlog_coverage"], 1)
-        self.assertEqual(stats["selected_quiet_coverage"], 1)
-        self.assertEqual(stats["written_refresh"], 4)
-        self.assertEqual(stats["written_coverage"], 4)
-        self.assertEqual(stats["completed_refresh"], 4)
-        self.assertEqual(stats["completed_coverage"], 4)
-        self.assertEqual(stats["completed_fresh_coverage"], 2)
-        self.assertEqual(stats["completed_backlog_coverage"], 1)
-        self.assertEqual(stats["completed_quiet_coverage"], 1)
-        self.assertEqual(stats["new_comment_rows_refresh"], 4)
-        self.assertEqual(stats["new_comment_rows_coverage"], 3)
-        self.assertEqual(stats["unchanged_comment_rows_coverage"], 1)
+        self.assertEqual(stats["selected_refresh"], 0)
+        self.assertEqual(stats["selected_coverage"], 8)
+        self.assertEqual(stats["selected_fresh_coverage"], 6)
+        self.assertEqual(stats["selected_backlog_coverage"], 2)
+        self.assertEqual(stats["selected_quiet_coverage"], 0)
+        self.assertEqual(stats["written_refresh"], 0)
+        self.assertEqual(stats["written_coverage"], 8)
+        self.assertEqual(stats["completed_refresh"], 0)
+        self.assertEqual(stats["completed_coverage"], 8)
+        self.assertEqual(stats["completed_fresh_coverage"], 6)
+        self.assertEqual(stats["completed_backlog_coverage"], 2)
+        self.assertEqual(stats["completed_quiet_coverage"], 0)
+        self.assertEqual(stats["new_comment_rows_refresh"], 0)
+        self.assertEqual(stats["new_comment_rows_coverage"], 8)
+        self.assertEqual(stats["unchanged_comment_rows_coverage"], 0)
         self.assertEqual(stats["queue_before_total"], 18)
         self.assertEqual(stats["queue_after_total"], 10)
         self.assertEqual(stats["queue_delta_total"], -8)
-        self.assertEqual(stats["queue_delta_refresh"], -4)
-        self.assertEqual(stats["queue_delta_commented_coverage"], -3)
-        self.assertEqual(stats["queue_delta_quiet_coverage"], -1)
+        self.assertEqual(stats["queue_delta_refresh"], 0)
+        self.assertEqual(stats["queue_delta_commented_coverage"], -8)
+        self.assertEqual(stats["queue_delta_quiet_coverage"], 0)
         cutoff = datetime.strptime(
             stats["fresh_coverage_after"],
             "%Y-%m-%d %H:%M:%S",

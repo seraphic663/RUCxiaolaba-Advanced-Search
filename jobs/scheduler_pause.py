@@ -7,6 +7,32 @@ import os
 from datetime import datetime, timedelta
 
 from crawler.manual_quota import exclusive_control_lock
+from jobs.scheduler_utils import job_budget_kind
+
+_LIST_JOBS = frozenset({"bootstrap_new", "discover_new", "discover_active"})
+_RATE_LIMIT_REASONS = frozenset({"rate_limited", "rate_limited_cooldown"})
+
+
+def pause_blocks_job(pause: dict, job: str = "") -> bool:
+    """Return True if *pause* applies to *job*.
+
+    Upstream ``code=0103`` rate limits observed during detail fetches
+    (``/article/article/info``) do not block list endpoints (``lists`` /
+    ``lists2``).  Keeping list discovery running while detail jobs stay paused
+    prevents full-day new-post coverage gaps without bypassing the detail limit.
+    Any ``cookie_expired`` pause or list-job rate limit still blocks all jobs.
+    """
+    if not pause:
+        return False
+    if not job:
+        return True
+    if (
+        job in _LIST_JOBS
+        and pause.get("reason") in _RATE_LIMIT_REASONS
+        and job_budget_kind(str(pause.get("job") or "")) == "detail"
+    ):
+        return False
+    return True
 
 
 def _sched():
@@ -163,7 +189,7 @@ def normalize_pause(pause: dict) -> dict:
     return normalized
 
 
-def active_pause(lane_id: str = "") -> dict:
+def active_pause(lane_id: str = "", job: str = "") -> dict:
     s = _sched()
     pool_enabled = bool(s.cookie_pool_specs())
     if lane_id and pool_enabled:
@@ -181,7 +207,7 @@ def active_pause(lane_id: str = "") -> dict:
             pause = normalized
         until = float(pause.get("until") or 0)
         if until > s.now_wall():
-            return pause
+            return pause if pause_blocks_job(pause, job) else {}
         if pause:
             s.clear_pause("expired", lane_id=lane_id)
         return {}
@@ -194,7 +220,7 @@ def active_pause(lane_id: str = "") -> dict:
         pause = s.normalize_pause(pause)
     until = float(pause.get("until") or 0)
     if until > s.now_wall():
-        return pause
+        return pause if pause_blocks_job(pause, job) else {}
     if pause:
         s.clear_pause("expired")
     return {}

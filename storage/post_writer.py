@@ -2546,29 +2546,66 @@ class SQLitePostStore:
         queue_filter = f"({phase_filter}) and ({monitor_filter})"
         queue_filter_params = (*phase_filter_params, *monitor_filter_params)
         limit = max(1, int(limit))
+        now_bj = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
+        is_t1 = (
+            "(coalesce(p.crawl_status, '') in ('full', 'partial') "
+            "or (p.id is null and crawler_queue.priority = 0 "
+            "and crawler_queue.db_comment_count is not null))"
+        )
+        is_t0 = f"(not {is_t1})"
+        has_comments = "coalesce(crawler_queue.list_comment_count, 0) > 0"
+        activity_time = (
+            "coalesce(nullif(crawler_queue.list_update_time, ''), "
+            "nullif(crawler_queue.list_create_time, ''), '')"
+        )
+        delta_expr = (
+            "max(0, coalesce(crawler_queue.list_comment_count, 0) "
+            "- coalesce(crawler_queue.db_comment_count, 0))"
+        )
+        cmts_expr = "min(50, max(0, coalesce(crawler_queue.list_comment_count, 0)))"
+        age_hours_expr = (
+            f"case when {activity_time} != '' "
+            f"then max(0.0, (julianday(?) - julianday({activity_time})) * 24.0) "
+            "else 720.0 end"
+        )
+        score_t0 = (
+            f"(({delta_expr}) * 3.0 + ({cmts_expr}) * 1.2 "
+            f"+ 36.0 / (1.0 + ({age_hours_expr}) / 24.0))"
+        )
+        score_t1 = (
+            f"(({delta_expr}) * 4.0 + ({cmts_expr}) * 0.5 "
+            f"+ 24.0 / (1.0 + ({age_hours_expr}) / 24.0))"
+        )
+
         if refresh_limit is None:
             return self.conn.execute(
                 f"""
-            select * from crawler_queue
-            where status='pending'
-              and (next_attempt_at='' or next_attempt_at <= ?)
+            select crawler_queue.* from crawler_queue
+            left join posts p on p.id = crawler_queue.post_id
+            where crawler_queue.status='pending'
+              and (crawler_queue.next_attempt_at='' or crawler_queue.next_attempt_at <= ?)
               and ({queue_filter})
             order by
-                priority asc,
-                case when priority > 0 then coalesce(queue_order, 2147483647)
-                     else 0 end asc,
-                max(
-                    0,
-                    coalesce(list_comment_count, 0)
-                    - coalesce(db_comment_count, 0)
-                ) desc,
-                coalesce(list_update_time, list_create_time, '') desc,
-                coalesce(list_comment_count, 0) desc,
-                updated_at asc,
-                cast(post_id as integer) desc
+                case
+                    when crawler_queue.priority < 0 then 0
+                    when {is_t0} and {has_comments} then 1
+                    when {is_t0} then 2
+                    else 3
+                end asc,
+                case
+                    when crawler_queue.priority < 0 then crawler_queue.priority
+                    else 0
+                end asc,
+                case
+                    when {is_t0} then {score_t0}
+                    else {score_t1}
+                end desc,
+                {activity_time} desc,
+                coalesce(crawler_queue.queue_order, 2147483647) asc,
+                cast(crawler_queue.post_id as integer) desc
             limit ?
             """,
-                (now_text(), *queue_filter_params, limit),
+                (now_text(), *queue_filter_params, now_bj, now_bj, limit),
             ).fetchall()
 
         selected: list[sqlite3.Row] = []
@@ -2578,6 +2615,8 @@ class SQLitePostStore:
             where: str,
             lane_limit: int,
             where_params: tuple[object, ...] = (),
+            *,
+            score_expr: str = score_t0,
         ) -> None:
             if lane_limit <= 0 or len(selected) >= limit:
                 return
@@ -2587,30 +2626,28 @@ class SQLitePostStore:
             exclude = ""
             if selected_ids:
                 placeholders = ",".join("?" for _ in selected_ids)
-                exclude = f" and post_id not in ({placeholders})"
+                exclude = f" and crawler_queue.post_id not in ({placeholders})"
                 params.extend(sorted(selected_ids))
+            params.append(now_bj)
             params.append(min(lane_limit, limit - len(selected)))
             rows = self.conn.execute(
                 f"""
-                select * from crawler_queue
-                where status='pending'
-                  and (next_attempt_at='' or next_attempt_at <= ?)
+                select crawler_queue.* from crawler_queue
+                left join posts p on p.id = crawler_queue.post_id
+                where crawler_queue.status='pending'
+                  and (crawler_queue.next_attempt_at='' or crawler_queue.next_attempt_at <= ?)
                   and ({queue_filter})
                   and ({where})
                   {exclude}
                 order by
-                    priority asc,
-                    case when priority > 0 then coalesce(queue_order, 2147483647)
-                         else 0 end asc,
-                    max(
-                        0,
-                        coalesce(list_comment_count, 0)
-                        - coalesce(db_comment_count, 0)
-                    ) desc,
-                    coalesce(list_update_time, list_create_time, '') desc,
-                    coalesce(list_comment_count, 0) desc,
-                    updated_at asc,
-                    cast(post_id as integer) desc
+                    case
+                        when crawler_queue.priority < 0 then crawler_queue.priority
+                        else 0
+                    end asc,
+                    {score_expr} desc,
+                    {activity_time} desc,
+                    coalesce(crawler_queue.queue_order, 2147483647) asc,
+                    cast(crawler_queue.post_id as integer) desc
                 limit ?
                 """,
                 params,
@@ -2618,50 +2655,49 @@ class SQLitePostStore:
             selected.extend(rows)
             selected_ids.update(str(row["post_id"]) for row in rows)
 
-        # Explicit admin work stays urgent. Natural comment refreshes are capped
-        # so they cannot starve never-fetched IDs from the same detail budget.
-        append_lane("priority < 0", limit)
-        append_lane("priority = 0", max(0, int(refresh_limit)))
-        coverage_capacity = max(0, limit - len(selected))
-        if coverage_capacity:
+        # Tier ordering:
+        #   Urgent (priority < 0)
+        #   -> T0-fresh non-zero (never fetched info, <=72h, comments > 0)
+        #   -> T0-backlog non-zero (never fetched info, >72h, comments > 0)
+        #   -> T0-quiet (never fetched info, comments = 0)
+        #   -> T1 (already full posts refreshing comments, scored by delta & recency)
+        append_lane("crawler_queue.priority < 0", limit, score_expr=score_t0)
+        if fresh_coverage_after:
+            fresh_cond = (
+                f"{is_t0} and {has_comments} "
+                f"and coalesce(nullif(crawler_queue.list_create_time, ''), "
+                f"nullif(crawler_queue.list_update_time, ''), '') >= ?"
+            )
+            append_lane(fresh_cond, limit, (fresh_coverage_after,), score_expr=score_t0)
+
+        remaining = max(0, limit - len(selected))
+        if remaining:
             quiet_available = bool(
                 self.conn.execute(
                     f"""
                     select exists(
                         select 1 from crawler_queue
-                        where status='pending'
-                          and (next_attempt_at='' or next_attempt_at <= ?)
+                        left join posts p on p.id = crawler_queue.post_id
+                        where crawler_queue.status='pending'
+                          and (crawler_queue.next_attempt_at='' or crawler_queue.next_attempt_at <= ?)
                           and ({queue_filter})
-                          and priority >= 40
+                          and {is_t0} and not ({has_comments})
                         )
                         """,
                     (now_text(), *queue_filter_params),
                 ).fetchone()[0]
             )
-            # Keep one bounded slot for zero-comment or otherwise quiet posts.
-            # Without this lane, a continuous priority-10 backlog can starve
-            # priorities 40/50/60 forever even though their IDs are known.
-            quiet_limit = 1 if quiet_available and coverage_capacity >= 3 else 0
-            commented_capacity = coverage_capacity - quiet_limit
-            commented = "priority > 0 and priority < 40"
-            if fresh_coverage_after:
-                fresh_limit = max(1, (commented_capacity * 2 + 2) // 3)
-                backlog_limit = max(0, commented_capacity - fresh_limit)
-                append_lane(
-                    f"{commented} and list_create_time >= ?",
-                    fresh_limit,
-                    (fresh_coverage_after,),
-                )
-                append_lane(
-                    f"{commented} and (list_create_time < ? or list_create_time='')",
-                    backlog_limit,
-                    (fresh_coverage_after,),
-                )
-            else:
-                append_lane(commented, commented_capacity)
-            append_lane("priority >= 40", quiet_limit)
-        append_lane("priority > 0", limit)
-        append_lane("priority = 0", limit)
+            quiet_slot = 1 if quiet_available and remaining >= 3 else 0
+            t1_cap = min(max(0, int(refresh_limit)), remaining // 4) if refresh_limit else 0
+            t0_backlog_budget = max(0, remaining - quiet_slot - t1_cap)
+            append_lane(f"{is_t0} and {has_comments}", t0_backlog_budget, score_expr=score_t0)
+            append_lane(f"{is_t0} and not ({has_comments})", quiet_slot, score_expr=score_t0)
+            append_lane(is_t1, t1_cap, score_expr=score_t1)
+
+        # Fill any leftover slots: remaining T0 (non-zero then quiet), then T1.
+        append_lane(f"{is_t0} and {has_comments}", limit, score_expr=score_t0)
+        append_lane(f"{is_t0} and not ({has_comments})", limit, score_expr=score_t0)
+        append_lane(is_t1, limit, score_expr=score_t1)
         return selected
 
     def _pipeline_queue_filter(

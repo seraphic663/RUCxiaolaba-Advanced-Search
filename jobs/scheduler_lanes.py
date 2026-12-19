@@ -11,6 +11,7 @@ from crawler.task_routing import (
     TASK_LIST_ACTIVE,
     TASK_LIST_NEW,
 )
+from jobs.scheduler_pause import pause_blocks_job
 from jobs.scheduler_utils import job_budget_kind
 
 
@@ -61,15 +62,17 @@ def _lane_counter(quota: dict, lane_id: str, key: str) -> int:
         return 0
 
 
-def _lane_is_paused(lane_id: str) -> bool:
+def _lane_is_paused(lane_id: str, job: str = "") -> bool:
     s = _sched()
     document = s.load_pause()
     lanes = document.get("lanes")
     pause = lanes.get(str(lane_id), {}) if isinstance(lanes, dict) else {}
     try:
-        return float(pause.get("until", 0) or 0) > s.now_wall()
+        if float(pause.get("until", 0) or 0) <= s.now_wall():
+            return False
     except (AttributeError, TypeError, ValueError):
         return False
+    return pause_blocks_job(pause, job)
 
 
 def job_lane_id(name: str) -> str:
@@ -98,10 +101,10 @@ def job_lane_id(name: str) -> str:
         return ""
 
     quota = s.load_quota()
-    healthy = [spec for spec in matches if not s._lane_is_paused(spec.lane_id)]
+    healthy = [spec for spec in matches if not s._lane_is_paused(spec.lane_id, name)]
     if not healthy:
         def paused_until(spec: CookieLaneSpec) -> tuple[float, int]:
-            pause = s.active_pause(spec.lane_id)
+            pause = s.active_pause(spec.lane_id, name)
             return float(pause.get("until") or 0.0), specs.index(spec)
 
         return min(matches, key=paused_until).lane_id
@@ -217,7 +220,7 @@ def _has_healthy_budget_for_job(name: str) -> bool:
     if not s.cookie_pool_specs():
         return False
     candidate = s.job_lane_id(name)
-    if not candidate or s._lane_is_paused(candidate):
+    if not candidate or s._lane_is_paused(candidate, name):
         return False
     kind = job_budget_kind(name)
     if not kind:

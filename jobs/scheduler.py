@@ -835,7 +835,7 @@ def main() -> int:
 
         due = select_next_job(next_run, now, resume_active=active_round is not None)
         lane, active_round = _resolve_due_lane(due, active_round)
-        pause = active_pause(lane)
+        pause = active_pause(lane, due)
         if pause:
             until_monotonic = now + max(1.0, float(pause["until"]) - now_wall())
             if now - last_pause_log.get(due, 0.0) >= PAUSE_LOG_INTERVAL:
@@ -848,6 +848,7 @@ def main() -> int:
                 last_pause_log[due] = now
             if now - last_heartbeat >= 60:
                 save_heartbeat(state="paused", job=due, detail=str(pause.get("reason") or ""))
+                check_silent_outage(db_path=DB_PATH)
                 last_heartbeat = now
             if now - last_metrics_snapshot >= METRICS_SNAPSHOT_INTERVAL:
                 if record_scheduler_metrics_snapshot(

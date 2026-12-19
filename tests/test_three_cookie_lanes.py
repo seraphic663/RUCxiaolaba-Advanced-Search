@@ -300,3 +300,41 @@ def test_paused_lane_with_remaining_budget_is_excluded_when_healthy_lanes_are_fu
     args, note = scheduler.prepare_job("trickle_fill")
     assert args is None
     assert note.startswith("quota_window_locked_until=")
+
+
+def test_detail_rate_limit_does_not_block_list_discovery_but_cookie_expired_does(
+    three_lanes, monkeypatch,
+):
+    at = datetime.fromisoformat("2026-12-20T04:00:00+08:00")
+    monkeypatch.setattr(scheduler, "beijing_now", lambda: at)
+    monkeypatch.setattr(scheduler, "now_wall", lambda: at.timestamp())
+
+    for lane in ("old", "new", "third"):
+        scheduler.handle_rate_limit(
+            job="trickle_fill",
+            detail="rate_limited:今天刷得太久了，休息一下吧～",
+            lane_id=lane,
+        )
+
+    # Detail jobs remain paused on every lane
+    assert scheduler.active_pause("old", "trickle_fill")["reason"] == "rate_limited"
+    assert scheduler._lane_is_paused("old", "trickle_fill") is True
+    assert scheduler._has_healthy_budget_for_job("trickle_fill") is False
+
+    # List discovery jobs are NOT blocked by detail-only rate limits
+    assert scheduler.active_pause("old", "discover_new") == {}
+    assert scheduler._lane_is_paused("old", "discover_new") is False
+    assert scheduler._has_healthy_budget_for_job("discover_new") is True
+    assert scheduler._has_healthy_budget_for_job("discover_active") is True
+
+    # Cookie expiration blocks both detail AND list jobs on that lane
+    scheduler.save_pause(
+        reason="cookie_expired",
+        job="discover_new",
+        seconds=3600,
+        detail="cookie_expired",
+        lane_id="old",
+    )
+    assert scheduler.active_pause("old", "discover_new")["reason"] == "cookie_expired"
+    assert scheduler._lane_is_paused("old", "discover_new") is True
+    assert scheduler._lane_is_paused("old", "trickle_fill") is True
