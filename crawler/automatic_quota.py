@@ -20,6 +20,11 @@ class AutomaticQuota:
     """Atomically consume automatic quota immediately before a source request."""
 
     VALID_KINDS = {"new_list", "active_list", "detail"}
+    _KIND_TO_JOB = {
+        "new_list": "discover_new",
+        "active_list": "discover_active",
+        "detail": "trickle_fill",
+    }
 
     def __init__(self, kind: str, lane_id: str = "", *, claim_date: str = ""):
         if kind not in self.VALID_KINDS:
@@ -55,7 +60,8 @@ class AutomaticQuota:
         scheduler = self._scheduler()
         lock_path = scheduler.QUOTA_PATH.with_name(scheduler.QUOTA_PATH.name + ".lock")
         with exclusive_control_lock(lock_path):
-            pause = scheduler.active_pause(self.lane_id)
+            job_name = self._KIND_TO_JOB.get(self.kind, "")
+            pause = scheduler.active_pause(self.lane_id, job=job_name)
             if pause:
                 raise AutomaticQuotaError(
                     "source_quota_paused",

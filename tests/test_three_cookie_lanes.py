@@ -327,6 +327,12 @@ def test_detail_rate_limit_does_not_block_list_discovery_but_cookie_expired_does
     assert scheduler._has_healthy_budget_for_job("discover_new") is True
     assert scheduler._has_healthy_budget_for_job("discover_active") is True
 
+    # Child-process AutomaticQuota claims must match scheduler pause semantics
+    with pytest.raises(AutomaticQuotaError, match="paused"):
+        AutomaticQuota("detail", lane_id="old").claim()
+    assert AutomaticQuota("new_list", lane_id="old").claim()["lane_used"] == 1
+    assert AutomaticQuota("active_list", lane_id="old").claim()["lane_used"] == 1
+
     # Cookie expiration blocks both detail AND list jobs on that lane
     scheduler.save_pause(
         reason="cookie_expired",
@@ -338,3 +344,5 @@ def test_detail_rate_limit_does_not_block_list_discovery_but_cookie_expired_does
     assert scheduler.active_pause("old", "discover_new")["reason"] == "cookie_expired"
     assert scheduler._lane_is_paused("old", "discover_new") is True
     assert scheduler._lane_is_paused("old", "trickle_fill") is True
+    with pytest.raises(AutomaticQuotaError, match="paused"):
+        AutomaticQuota("new_list", lane_id="old").claim()

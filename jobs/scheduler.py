@@ -655,9 +655,9 @@ def _resolve_due_lane(
     active_round: ActiveListRound | None,
 ) -> tuple[str, ActiveListRound | None]:
     if due == "discover_active" and active_round is not None:
-        if active_round.lane_id and _lane_is_paused(active_round.lane_id):
+        if active_round.lane_id and _lane_is_paused(active_round.lane_id, due):
             fallback_lane = job_lane_id(due)
-            if fallback_lane and not _lane_is_paused(fallback_lane):
+            if fallback_lane and not _lane_is_paused(fallback_lane, due):
                 active_round = ActiveListRound(
                     active_round.round_id,
                     active_round.started_at,
@@ -687,7 +687,7 @@ def _handle_job_error_pause(due: str, result: JobResult) -> None:
         specs = [spec for spec in cookie_pool_specs() if spec.enabled]
         if specs:
             all_paused = all(
-                active_pause(lane_id=spec.lane_id) is not None for spec in specs
+                bool(active_pause(lane_id=spec.lane_id, job=due)) for spec in specs
             )
         else:
             all_paused = True
