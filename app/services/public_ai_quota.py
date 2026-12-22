@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import hmac
 import secrets
@@ -48,48 +49,50 @@ class PublicAiQuotaStore:
         return conn
 
     def _ensure_schema(self) -> None:
-        with self._lock, self._connect() as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS ai_quota_meta (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_quota_meta (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS ai_quota_events (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    visitor_id TEXT NOT NULL,
-                    ip TEXT NOT NULL
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_quota_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ts REAL NOT NULL,
+                        visitor_id TEXT NOT NULL,
+                        ip TEXT NOT NULL
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_ai_quota_ts ON ai_quota_events(ts)"
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_ai_quota_visitor ON ai_quota_events(visitor_id, ts)"
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_ai_quota_ip ON ai_quota_events(ip, ts)"
-            )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_ai_quota_ts ON ai_quota_events(ts)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_ai_quota_visitor ON ai_quota_events(visitor_id, ts)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_ai_quota_ip ON ai_quota_events(ip, ts)"
+                )
 
     def _load_or_create_secret(self) -> bytes:
-        with self._lock, self._connect() as conn:
-            row = conn.execute(
-                "SELECT value FROM ai_quota_meta WHERE key = 'cookie_secret'"
-            ).fetchone()
-            if row and row["value"]:
-                return row["value"].encode("utf-8")
-            value = secrets.token_hex(32)
-            conn.execute(
-                "INSERT INTO ai_quota_meta(key, value) VALUES('cookie_secret', ?)",
-                (value,),
-            )
-            return value.encode("utf-8")
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                row = conn.execute(
+                    "SELECT value FROM ai_quota_meta WHERE key = 'cookie_secret'"
+                ).fetchone()
+                if row and row["value"]:
+                    return row["value"].encode("utf-8")
+                value = secrets.token_hex(32)
+                conn.execute(
+                    "INSERT INTO ai_quota_meta(key, value) VALUES('cookie_secret', ?)",
+                    (value,),
+                )
+                return value.encode("utf-8")
 
     def _sign(self, raw_id: str) -> str:
         sig = hmac.new(self._secret, raw_id.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
@@ -166,17 +169,19 @@ class PublicAiQuotaStore:
 
     def status(self, visitor_id: str, ip: str) -> dict:
         now = float(self._now())
-        with self._lock, self._connect() as conn:
-            self._prune(conn, now)
-            return self._snapshot(conn, visitor_id, str(ip or "unknown"), now)
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                self._prune(conn, now)
+                return self._snapshot(conn, visitor_id, str(ip or "unknown"), now)
 
     def consume(self, visitor_id: str, ip: str) -> dict:
         now = float(self._now())
         clean_ip = str(ip or "unknown")
-        with self._lock, self._connect() as conn:
-            self._prune(conn, now)
-            conn.execute(
-                "INSERT INTO ai_quota_events(ts, visitor_id, ip) VALUES(?, ?, ?)",
-                (now, visitor_id, clean_ip),
-            )
-            return self._snapshot(conn, visitor_id, clean_ip, now)
+        with self._lock, closing(self._connect()) as conn:
+            with conn:
+                self._prune(conn, now)
+                conn.execute(
+                    "INSERT INTO ai_quota_events(ts, visitor_id, ip) VALUES(?, ?, ?)",
+                    (now, visitor_id, clean_ip),
+                )
+                return self._snapshot(conn, visitor_id, clean_ip, now)

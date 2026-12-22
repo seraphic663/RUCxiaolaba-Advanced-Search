@@ -12,7 +12,7 @@
 })();
 </script>
 <style>
-.header { padding: 20px 16px; text-align: center; position: relative; }
+.header { padding: 11px 16px; text-align: center; position: relative; }
 .header p { opacity: 0.8; margin-top: 4px; font-size: 0.85em; }
 .header .github-link { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 0.9em; font-weight: 500; }
 .header .github-link svg { width: 18px; height: 18px; fill: currentColor; flex-shrink: 0; }
@@ -25,14 +25,15 @@ html.compact-mode .post .post-content { line-height: 1.62; }
 html.compact-mode .cmt { padding-top: 4px; padding-bottom: 4px; }
 html.hide-stats .post-stats-inline { display: none; }
 /* Search */
-.search-wrap { max-width: 760px; margin: 14px auto 10px; padding: 0 16px; }
+.search-wrap { max-width: 760px; margin: 12px auto 8px; padding: 0 16px; }
 .search-wrap input { width: 100%; padding: 12px 16px; font-size: 16px; border: 2px solid #ddd; border-radius: 12px; outline: none; transition: border-color .2s; }
-.search-scope-switch { gap: 5px; margin-top: 8px; }
+.controls-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.search-scope-switch { gap: 5px; }
 .search-scope-hint { margin-left: 4px; font-size: .75em; white-space: nowrap; }
 
 /* Sort bar */
-.sort-bar { max-width: 760px; margin: 0 auto 8px; padding: 0 16px; gap: 6px; }
-.sort-bar .count-text { margin-left: auto; font-size: 0.8em; white-space: nowrap; }
+.sort-bar { gap: 6px; margin-left: auto; }
+.count-bar { max-width: 760px; margin: 0 auto 8px; padding: 0 16px; font-size: 0.8em; color: var(--ui-muted, #7b766d); min-height: 1.2em; }
 .identity-pill { display: inline-flex; align-items: center; margin-left: 4px; padding: 1px 6px; border: 1px solid #d8d3c8; border-radius: 10px; color: #746d62; background: #f7f4ec; font-size: .74em; white-space: nowrap; }
 .identity-pill.real { border-color: #b8d9c0; color: #2b7541; background: #f0faf2; }
 .identity-pill.anonymous { border-color: #d9d3c9; color: #857e73; background: #f5f2ec; }
@@ -92,7 +93,8 @@ html.hide-stats .post-stats-inline { display: none; }
 .pagination .total-pages { color: #999; font-size: 0.85em; }
 
 /* Filter bar */
-.filter-bar { max-width: 760px; margin: 0 auto 12px; padding: 0 16px; gap: 8px; }
+.filter-bar { max-width: 760px; margin: 0 auto 8px; padding: 0 16px; gap: 8px; justify-content: space-between; }
+.filter-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .filter-bar label { font-size: 0.8em; white-space: nowrap; }
 .filter-bar select,
 .filter-bar input { padding: 5px 8px; border: 1px solid #ddd; border-radius: 6px; font-size: var(--ui-font-control); outline: none; }
@@ -111,15 +113,14 @@ html.hide-stats .post-stats-inline { display: none; }
 
 /* Mobile */
 @media (max-width: 600px) {
-  .header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; gap: 0 8px; padding: 9px 12px; text-align: left; }
-  .header .github-link { position: static; grid-column: 1; grid-row: 1 / span 2; transform: none; justify-self: start; }
-  .header h1 { grid-column: 2; grid-row: 1; text-align: center; }
-  .header p { grid-column: 2; grid-row: 2; margin-top: 0; text-align: center; font-size: 0.75em; }
-  .header-actions { position: static; grid-column: 3; grid-row: 1 / span 2; transform: none; justify-content: flex-end; gap: 6px; }
+  .header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 8px 12px; text-align: left; }
+  .header .github-link { position: static; grid-column: 1; transform: none; justify-self: start; }
+  .header h1 { grid-column: 2; text-align: center; }
+  .header-actions { position: static; grid-column: 3; transform: none; justify-content: flex-end; gap: 6px; }
   .header .admin-link { position: static; transform: none; white-space: nowrap; }
-  .search-wrap { margin: 10px auto; }
+  .search-wrap { margin: 10px auto 8px; }
   .search-wrap input { padding: 10px 14px; }
-  .sort-bar { gap: 4px; }
+  .sort-bar { gap: 4px; margin-left: 0; }
   .sort-bar .ui-choice { padding-left: 8px; padding-right: 8px; }
   .post { padding: 12px 14px; }
   .post .post-content.collapsed { max-height: 4.5em; }
@@ -136,7 +137,6 @@ html.hide-stats .post-stats-inline { display: none; }
     GitHub
   </a>
   <h1>RUC小喇叭 搜索</h1>
-  <p>共 __TOTAL__ 条帖子</p>
   <div class="header-actions">
     <button class="bookmark-toggle" id="bookmark-toggle" type="button" onclick="openBookmarks(openBookmarkedPost)" aria-label="收藏夹" title="收藏夹">★<span class="bookmark-badge" id="bookmark-badge"></span></button>
     <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="切换深色模式" title="切换深色模式"><span class="theme-icon">☾</span></button>
@@ -192,64 +192,68 @@ html.hide-stats .post-stats-inline { display: none; }
     <input type="text" id="q" placeholder="搜索帖子，空格隔开多个词" autocomplete="off" autofocus>
     <div class="search-history-popover" id="search-history-popover" hidden></div>
   </div>
-  <div class="search-scope-switch ui-flow" role="group" aria-label="搜索范围">
-    <button type="button" id="scope-content" class="ui-choice active" aria-pressed="true" onclick="setSearchScope('content')">正文</button>
-    <button type="button" id="scope-comments" class="ui-choice" aria-pressed="false" onclick="setSearchScope('comments')">评论</button>
-    <button type="button" id="scope-all" class="ui-choice" aria-pressed="false" onclick="setSearchScope('all')">正文 + 评论</button>
-    <a id="public-ai-link" class="ui-choice" href="/ai-search" style="margin-left:auto;text-decoration:none;border-color:#b25e48;color:#b25e48;font-weight:600;">AI 问答 ↗</a>
-    <span class="search-scope-hint" id="scope-hint" aria-live="polite" hidden></span>
+  <div class="controls-row">
+    <div class="search-scope-switch ui-flow" role="group" aria-label="搜索范围">
+      <button type="button" id="scope-content" class="ui-choice active" aria-pressed="true" onclick="setSearchScope('content')">正文</button>
+      <button type="button" id="scope-comments" class="ui-choice" aria-pressed="false" onclick="setSearchScope('comments')">评论</button>
+      <button type="button" id="scope-all" class="ui-choice" aria-pressed="false" onclick="setSearchScope('all')">正文 + 评论</button>
+      <span class="search-scope-hint" id="scope-hint" aria-live="polite" hidden></span>
+    </div>
+    <div class="sort-bar ui-flow" role="group" aria-label="排序方式">
+      <button id="btn-time" class="ui-choice active" onclick="setSort('time')">按时间</button>
+      <button id="btn-stars" class="ui-choice" onclick="setSort('stars')">按点赞</button>
+      <button id="btn-comments" class="ui-choice" onclick="setSort('comments')">按评论</button>
+      <button id="btn-score" class="ui-choice" onclick="setSort('score')">综合</button>
+    </div>
   </div>
-</div>
-
-<div class="sort-bar ui-flow">
-  <button id="btn-time" class="ui-choice active" onclick="setSort('time')">按时间</button>
-  <button id="btn-stars" class="ui-choice" onclick="setSort('stars')">按点赞</button>
-  <button id="btn-comments" class="ui-choice" onclick="setSort('comments')">按评论</button>
-  <button id="btn-score" class="ui-choice" onclick="setSort('score')">综合</button>
-  <span class="count-text" id="count-text"></span>
 </div>
 
 <div class="filter-bar ui-flow">
-  <div class="filter-group ui-control-group">
-    <label for="filter-category">分类:</label>
-    <input type="text" id="filter-category" list="category-options" placeholder="全部分类 / 输入tag">
-    <datalist id="category-options"></datalist>
-    <label id="source-state-label" for="filter-source-state" hidden>记录状态:</label>
-    <select id="filter-source-state" hidden>
-      <option value="available">未删除/可用</option>
-      <option value="all">全部状态</option>
-      <option value="deleted">仅已删除/不可访问</option>
-    </select>
-  </div>
-  <div class="filter-group ui-control-group">
-    <label for="date-filter-trigger">时间:</label>
-    <div class="date-filter" id="date-filter" data-preset="1d">
-      <button type="button" class="date-filter-trigger" id="date-filter-trigger" aria-controls="date-range-panel" aria-expanded="false">
-        <span class="date-filter-icon" aria-hidden="true">▦</span>
-        <span id="date-filter-summary">今天</span>
-        <span aria-hidden="true">⌄</span>
-      </button>
-      <div class="date-range-panel" id="date-range-panel" hidden>
-        <div class="date-presets" role="group" aria-label="快捷时间范围">
-          <button type="button" class="date-preset-button" data-date-preset="1d">今天</button>
-          <button type="button" class="date-preset-button" data-date-preset="3d">近3天</button>
-          <button type="button" class="date-preset-button" data-date-preset="7d">近7天</button>
-          <button type="button" class="date-preset-button" data-date-preset="30d">近30天</button>
-          <button type="button" class="date-preset-button" data-date-preset="">全部</button>
-        </div>
-        <div class="date-range-fields">
-          <input type="date" id="date-from" aria-label="开始日期">
-          <span class="date-range-separator" aria-hidden="true">至</span>
-          <input type="date" id="date-to" aria-label="结束日期">
-        </div>
-        <div class="date-range-error" id="date-range-error" aria-live="polite"></div>
-        <div class="date-range-actions">
-          <button type="button" class="primary" id="date-range-apply">应用</button>
+  <div class="filter-left">
+    <div class="filter-group ui-control-group">
+      <label for="filter-category">分类:</label>
+      <input type="text" id="filter-category" list="category-options" placeholder="全部分类 / 输入tag">
+      <datalist id="category-options"></datalist>
+      <label id="source-state-label" for="filter-source-state" hidden>记录状态:</label>
+      <select id="filter-source-state" hidden>
+        <option value="available">未删除/可用</option>
+        <option value="all">全部状态</option>
+        <option value="deleted">仅已删除/不可访问</option>
+      </select>
+    </div>
+    <div class="filter-group ui-control-group">
+      <label for="date-filter-trigger">时间:</label>
+      <div class="date-filter" id="date-filter" data-preset="1d">
+        <button type="button" class="date-filter-trigger" id="date-filter-trigger" aria-controls="date-range-panel" aria-expanded="false">
+          <span class="date-filter-icon" aria-hidden="true">▦</span>
+          <span id="date-filter-summary">今天</span>
+          <span aria-hidden="true">⌄</span>
+        </button>
+        <div class="date-range-panel" id="date-range-panel" hidden>
+          <div class="date-presets" role="group" aria-label="快捷时间范围">
+            <button type="button" class="date-preset-button" data-date-preset="1d">今天</button>
+            <button type="button" class="date-preset-button" data-date-preset="3d">近3天</button>
+            <button type="button" class="date-preset-button" data-date-preset="7d">近7天</button>
+            <button type="button" class="date-preset-button" data-date-preset="30d">近30天</button>
+            <button type="button" class="date-preset-button" data-date-preset="">全部</button>
+          </div>
+          <div class="date-range-fields">
+            <input type="date" id="date-from" aria-label="开始日期">
+            <span class="date-range-separator" aria-hidden="true">至</span>
+            <input type="date" id="date-to" aria-label="结束日期">
+          </div>
+          <div class="date-range-error" id="date-range-error" aria-live="polite"></div>
+          <div class="date-range-actions">
+            <button type="button" class="primary" id="date-range-apply">应用</button>
+          </div>
         </div>
       </div>
     </div>
   </div>
+  <a id="public-ai-link" class="ui-choice" href="/ai-search" style="margin-left:auto;text-decoration:none;border-color:#b25e48;color:#b25e48;font-weight:600;">AI 问答 ↗</a>
 </div>
+
+<div class="count-bar" id="count-text" aria-live="polite"></div>
 
 <div class="results" id="results">
   <div class="loading"><span class="spinner"></span>加载中...</div>
@@ -267,6 +271,8 @@ var onUiSettingsSaved = function() { doSearch(); };
 __SHARED_UI_JS__
 
 // ===== State =====
+var SITE_TOTAL = Number('__TOTAL__') || 0;
+var forceNumberedPage = false;
 var publicAccessPolicy = __PUBLIC_ACCESS_JSON__;
 if (publicAccessPolicy && publicAccessPolicy.ai_search === false) {
   var aiLinkEl = document.getElementById('public-ai-link');
@@ -575,6 +581,7 @@ function reloadVisibleComments() {
 function doSearch() {
   currentQuery = document.getElementById('q').value.trim();
   currentPage = 1;
+  forceNumberedPage = false;
   cursorPages = [{ offset: 0, matchedBefore: 0 }];
   pageCache = {};
   fetchResults();
@@ -600,11 +607,15 @@ function setSort(sort) {
   fetchResults();
 }
 
-function goToPage(page) {
-  if (page < 1) return;
-  if (paginationMode === 'numbered' && page > totalPages) return;
+function goToPage(page, useNumbered) {
+  page = parseInt(page, 10);
+  if (!page || page < 1) return;
+  if (paginationMode === 'numbered' && totalPages > 0 && page > totalPages) page = totalPages;
   saveCurrentPage();
   currentPage = page;
+  if (useNumbered || (paginationMode === 'cursor' && !cursorPages[page - 1])) {
+    forceNumberedPage = true;
+  }
   if (pageCache[page]) {
     restorePage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -612,6 +623,12 @@ function goToPage(page) {
   }
   fetchResults();
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function jumpFromInput() {
+  var inp = document.getElementById('page-input');
+  if (!inp) return;
+  goToPage(inp.value, true);
 }
 
 function saveCurrentPage() {
@@ -660,12 +677,14 @@ function fetchResults() {
   searchController = new AbortController();
 
   var cursor = cursorPages[currentPage - 1] || { offset: 0, matchedBefore: 0 };
+  var useCursor = !forceNumberedPage && Boolean(currentQuery);
   let url = '/api/search?q=' + encodeURIComponent(currentQuery) +
     '&sort=' + currentSort +
     '&page=' + currentPage +
     '&limit=' + PAGE_SIZE +
-    '&cursor=1&scan_offset=' + cursor.offset +
-    '&matched_before=' + cursor.matchedBefore +
+    (useCursor
+      ? '&cursor=1&scan_offset=' + cursor.offset + '&matched_before=' + cursor.matchedBefore
+      : '&cursor=0') +
     getFilterParams();
 
   fetch(url, { signal: searchController.signal, cache: 'no-store' })
@@ -675,12 +694,20 @@ function fetchResults() {
       totalPages = data.total_pages || currentPage;
       let highlight = createTextHighlighter(currentQuery.split(/\s+/));
 
-      if (paginationMode === 'cursor' && !data.total_exact) {
+      var shown = (data.results || []).length;
+      var totalLabel = SITE_TOTAL ? '/' + SITE_TOTAL : '';
+      var startIdx = (currentPage - 1) * PAGE_SIZE + 1;
+      var endIdx = startIdx + shown - 1;
+      if (shown === 0) {
         document.getElementById('count-text').textContent =
-          '本页 ' + (data.results || []).length + ' 条';
+          '共检索到 0' + totalLabel + ' 条';
+      } else if (paginationMode === 'cursor' && !data.total_exact) {
+        var matchedSoFar = data.matched_so_far || endIdx;
+        document.getElementById('count-text').textContent =
+          '共检索到 ' + matchedSoFar + '+' + totalLabel + ' 条，本页展示第 ' + startIdx + '-' + endIdx + ' 的 ' + shown + ' 条';
       } else {
         document.getElementById('count-text').textContent =
-          '共 ' + (data.total || 0) + ' 条结果';
+          '共检索到 ' + (data.total || 0) + totalLabel + ' 条，本页展示第 ' + startIdx + '-' + endIdx + ' 的 ' + shown + ' 条';
       }
 
       if (!data.results || data.results.length === 0) {
@@ -718,10 +745,14 @@ function fetchResults() {
 function renderPagination(data) {
   let pgEl = document.getElementById('pagination');
   if (data.pagination_mode === 'cursor') {
+    if (currentPage <= 1 && !data.has_more) { pgEl.innerHTML = ''; return; }
     let html = '';
     html += '<button ' + (currentPage <= 1 ? 'disabled' : '') +
       ' onclick="goToPage(' + (currentPage - 1) + ')">&#171; 上一页</button>';
-    html += '<span class="page-info">第 ' + currentPage + ' 页</span>';
+    html += '<span class="page-info">第</span>';
+    html += '<input type="number" class="page-input" id="page-input" value="' + currentPage + '" min="1" onkeydown="if(event.key===\'Enter\')jumpFromInput()">';
+    html += '<span class="page-info">页</span>';
+    html += '<button type="button" onclick="jumpFromInput()">跳转</button>';
     html += '<button ' + (!data.has_more ? 'disabled' : '') +
       ' onclick="goToPage(' + (currentPage + 1) + ')">下一页 &#187;</button>';
     if (data.total_exact) {
@@ -731,14 +762,15 @@ function renderPagination(data) {
     return;
   }
   let total = data.total_pages;
-  if (total <= 1) { pgEl.innerHTML = ''; return; }
+  if (!total || total <= 1) { pgEl.innerHTML = ''; return; }
 
   let html = '';
   html += '<button ' + (currentPage <= 1 ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage - 1) + ')">&#171; 上一页</button>';
 
   html += '<span class="page-info">第</span>';
-  html += '<input type="number" class="page-input" id="page-input" value="' + currentPage + '" min="1" max="' + total + '" onkeydown="if(event.key===\'Enter\')goToPage(parseInt(this.value))">';
+  html += '<input type="number" class="page-input" id="page-input" value="' + currentPage + '" min="1" max="' + total + '" onkeydown="if(event.key===\'Enter\')jumpFromInput()">';
   html += '<span class="page-info">/ ' + total + ' 页</span>';
+  html += '<button type="button" onclick="jumpFromInput()">跳转</button>';
 
   html += '<button ' + (currentPage >= total ? 'disabled' : '') + ' onclick="goToPage(' + (currentPage + 1) + ')">下一页 &#187;</button>';
   pgEl.innerHTML = html;

@@ -527,6 +527,7 @@ class HTTPContractTest(unittest.TestCase):
                 "comments_view": True,
                 "comments_search": True,
                 "deleted_records": False,
+                "ai_search": True,
             },
         )
         save_request = Request(
