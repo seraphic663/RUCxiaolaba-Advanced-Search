@@ -162,10 +162,17 @@ __ADMIN_AI_COMMON_JS__
     var answerBox = aiEl('ai-answer');
     answerBox.innerHTML = '';
     if (data.answer) {
-      String(data.answer).split(/\n+/).forEach(function(line) {
-        if (!line.trim()) return;
+      String(data.answer).split(/\n{2,}/).forEach(function(block) {
+        var trimmed = block.trim();
+        if (!trimmed) return;
+        var isConclusion = trimmed.indexOf('结论：') === 0;
         var p = document.createElement('p');
-        p.innerHTML = aiEsc(line).replace(/\[(\d+)\]/g, '<a class="citation" href="#source-$1">[$1]</a>');
+        if (isConclusion) {
+          p.className = 'answer-conclusion';
+          p.innerHTML = '<strong>结论：</strong>' + aiEsc(trimmed.slice(3)).replace(/\[(\d+)\]/g, '<a class="citation" href="#source-$1">[$1]</a>');
+        } else {
+          p.innerHTML = aiEsc(trimmed).replace(/\[(\d+)\]/g, '<a class="citation" href="#source-$1">[$1]</a>');
+        }
         answerBox.appendChild(p);
       });
     } else {
@@ -191,29 +198,78 @@ __ADMIN_AI_COMMON_JS__
       }).join(' · ');
     }
 
+    function highlightHtml(fullText, quotes) {
+      var text = String(fullText || '');
+      if (!text) return '';
+      var ranges = [];
+      (quotes || []).forEach(function(q) {
+        var needle = String(q || '').trim();
+        if (!needle) return;
+        var idx = text.indexOf(needle);
+        if (idx < 0) idx = text.toLowerCase().indexOf(needle.toLowerCase());
+        if (idx >= 0) ranges.push([idx, idx + needle.length]);
+      });
+      if (!ranges.length) return aiEsc(text);
+      ranges.sort(function(a, b) { return a[0] - b[0]; });
+      var merged = [];
+      ranges.forEach(function(r) {
+        if (!merged.length || r[0] > merged[merged.length - 1][1]) merged.push([r[0], r[1]]);
+        else if (r[1] > merged[merged.length - 1][1]) merged[merged.length - 1][1] = r[1];
+      });
+      var out = '', pos = 0;
+      merged.forEach(function(r) {
+        if (r[0] > pos) out += aiEsc(text.slice(pos, r[0]));
+        out += '<mark class="cited-quote">' + aiEsc(text.slice(r[0], r[1])) + '</mark>';
+        pos = r[1];
+      });
+      if (pos < text.length) out += aiEsc(text.slice(pos));
+      return out;
+    }
+
     var sources = data.sources || [];
     aiEl('source-count').textContent = sources.length + ' 篇';
     var srcBox = aiEl('ai-sources');
     srcBox.innerHTML = '';
     sources.forEach(function(src, idx) {
+      var citedMap = {};
+      (src.quoted_evidence || []).forEach(function(c) {
+        if (!c || !c.evidence_id) return;
+        if (!citedMap[c.evidence_id]) citedMap[c.evidence_id] = [];
+        if (c.quote) citedMap[c.evidence_id].push(c.quote);
+      });
+      var refNum = src.ref || (idx + 1);
       var card = document.createElement('article');
       card.className = 'source-card';
-      card.id = 'source-' + (idx + 1);
-      var postUrl = '/?q=' + encodeURIComponent(String(src.post_id || ''));
-      var body = '<div class="source-head"><strong>[' + (idx + 1) + '] 帖子 #' + aiEsc(src.post_id || '') + '</strong>'
-        + (src.create_time ? '<span class="muted"> ' + aiEsc(src.create_time) + '</span>' : '')
-        + (src.category_name ? '<span class="muted"> · ' + aiEsc(src.category_name) + '</span>' : '')
-        + '</div>';
-      if (src.content_excerpt || src.content) {
-        body += '<p class="source-excerpt">' + aiEsc(src.content_excerpt || src.content) + '</p>';
-      }
-      var ev = src.evidence_comments || src.comments || [];
-      if (ev.length) {
-        body += '<details open><summary>评论证据 · ' + ev.length + ' 条</summary><div class="evidence-list">';
-        ev.forEach(function(c) {
-          body += '<div class="evidence-item"><div class="note">' + aiEsc(c.create_time || '') + (c.comment_id ? ' · 评论 #' + aiEsc(c.comment_id) : '') + '</div><div>' + aiEsc(c.detail || c.text || '') + '</div></div>';
+      card.id = 'source-' + refNum;
+      var body = '<div class="source-title"><span>[' + refNum + '] 帖子 #' + aiEsc(src.post_id || '') + '</span></div>';
+      var meta = [src.time || src.create_time, src.category || src.category_name].filter(Boolean).join(' · ');
+      if (meta) body += '<p class="source-meta">' + aiEsc(meta) + '</p>';
+      var bodyQuotes = citedMap['p:' + src.post_id];
+      body += '<span class="source-label">正文节选' + (bodyQuotes ? '<span class="cited-badge">已引用</span>' : '') + '</span>';
+      body += '<p class="source-body' + (bodyQuotes ? ' is-cited' : '') + '">' + highlightHtml(src.content || src.content_excerpt || '暂无正文', bodyQuotes) + '</p>';
+      var comments = (src.comments || src.evidence_comments || []).slice();
+      var seenCmt = {};
+      comments.forEach(function(c) { seenCmt['c:' + src.post_id + ':' + (c.id || c.comment_id || '')] = true; });
+      (src.quoted_evidence || []).forEach(function(c) {
+        if (c && c.kind === 'comment' && c.evidence_id && !seenCmt[c.evidence_id]) {
+          seenCmt[c.evidence_id] = true;
+          var parts = String(c.evidence_id).split(':');
+          comments.push({id: parts[2] || '', time: c.time || '', content: c.quote || '', parent_id: '', parent_content: c.context || ''});
+        }
+      });
+      if (comments.length) {
+        body += '<details open><summary>评论证据与上下文 · ' + comments.length + ' 条</summary>';
+        comments.forEach(function(c) {
+          var cid = c.id || c.comment_id || '';
+          var cQuotes = citedMap['c:' + src.post_id + ':' + cid];
+          var cMeta = [c.time || c.create_time, cid ? '评论 #' + cid : '', c.parent_id ? '回复评论 #' + c.parent_id : ''].filter(Boolean).join(' · ');
+          body += '<blockquote class="source-comment' + (cQuotes ? ' is-cited' : '') + '">'
+            + '<small>' + aiEsc(cMeta) + (cQuotes ? '<span class="cited-badge">已引用</span>' : '') + '</small>'
+            + highlightHtml(c.content || c.detail || c.text || '', cQuotes)
+            + (c.parent_content ? '<small>所回复的原评论：' + aiEsc(c.parent_content) + '</small>' : '')
+            + '</blockquote>';
         });
-        body += '</div></details>';
+        body += '</details>';
       }
       card.innerHTML = body;
       srcBox.appendChild(card);

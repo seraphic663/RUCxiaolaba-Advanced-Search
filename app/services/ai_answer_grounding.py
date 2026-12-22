@@ -52,8 +52,23 @@ def grounded_claims(payload: dict, sources: list[dict]) -> tuple[list[dict], int
     return claims, rejected
 
 
-def render_claims(claims: list[dict]) -> str:
-    return "\n\n".join(
+def clean_conclusion(payload: dict) -> str:
+    raw = payload.get("conclusion", "")
+    if not isinstance(raw, str):
+        return ""
+    text = " ".join(raw.strip().split())
+    if not text or len(text) > 360 or "[" in text or "]" in text:
+        return ""
+    text = re.sub(r"^(?:综合)?结论[：:]\s*", "", text).strip()
+    return text
+
+
+def render_claims(claims: list[dict], conclusion: str = "") -> str:
+    body = "\n\n".join(
         claim["text"] + "".join(f"[{ref}]" for ref in dict.fromkeys(c["source_ref"] for c in claim["citations"]))
         for claim in claims
     )
+    clean = conclusion.strip()
+    if body and clean:
+        return f"{body}\n\n结论：{clean}"
+    return body

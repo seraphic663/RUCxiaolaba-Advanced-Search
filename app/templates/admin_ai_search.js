@@ -99,21 +99,72 @@ function renderAiAnswer(answer, sources, status) {
     target.textContent = messages[status] || '请查看检索来源。';
     return;
   }
-  answer.split(/(\[\d+\])/g).forEach(function(part) {
-    var match = /^\[(\d+)\]$/.exec(part);
-    if (match && Number(match[1]) >= 1 && Number(match[1]) <= sources.length) {
-      var link = aiNode('a', part, 'citation');
-      link.href = '#source-' + Number(match[1]);
-      link.setAttribute('aria-label', '查看来源 ' + Number(match[1]));
-      target.append(link);
-    } else { target.append(document.createTextNode(part)); }
+  answer.split(/\n{2,}/).forEach(function(block) {
+    var trimmed = block.trim();
+    if (!trimmed) return;
+    var isConclusion = trimmed.indexOf('结论：') === 0;
+    var para = aiNode('p', undefined, isConclusion ? 'answer-conclusion' : 'answer-claim');
+    var bodyText = trimmed;
+    if (isConclusion) {
+      para.append(aiNode('strong', '结论：'));
+      bodyText = trimmed.slice(3);
+    }
+    bodyText.split(/(\[\d+\])/g).forEach(function(part) {
+      var match = /^\[(\d+)\]$/.exec(part);
+      if (match && Number(match[1]) >= 1 && Number(match[1]) <= sources.length) {
+        var link = aiNode('a', part, 'citation');
+        link.href = '#source-' + Number(match[1]);
+        link.setAttribute('aria-label', '查看来源 ' + Number(match[1]));
+        para.append(link);
+      } else { para.append(document.createTextNode(part)); }
+    });
+    target.append(para);
   });
+}
+function appendHighlightedText(parent, fullText, quotes) {
+  var text = String(fullText || '');
+  if (!text) return;
+  var ranges = [];
+  (quotes || []).forEach(function(q) {
+    var needle = String(q || '').trim();
+    if (!needle) return;
+    var idx = text.indexOf(needle);
+    if (idx < 0) idx = text.toLowerCase().indexOf(needle.toLowerCase());
+    if (idx >= 0) ranges.push([idx, idx + needle.length]);
+  });
+  if (!ranges.length) {
+    parent.append(document.createTextNode(text));
+    return;
+  }
+  ranges.sort(function(a, b) { return a[0] - b[0]; });
+  var merged = [];
+  ranges.forEach(function(r) {
+    if (!merged.length || r[0] > merged[merged.length - 1][1]) {
+      merged.push([r[0], r[1]]);
+    } else if (r[1] > merged[merged.length - 1][1]) {
+      merged[merged.length - 1][1] = r[1];
+    }
+  });
+  var pos = 0;
+  merged.forEach(function(r) {
+    if (r[0] > pos) parent.append(document.createTextNode(text.slice(pos, r[0])));
+    parent.append(aiNode('mark', text.slice(r[0], r[1]), 'cited-quote'));
+    pos = r[1];
+  });
+  if (pos < text.length) parent.append(document.createTextNode(text.slice(pos)));
 }
 function renderAiSources(sources) {
   var target = aiElement('ai-sources');
   target.replaceChildren();
   aiElement('source-count').textContent = sources.length + ' 篇';
   sources.forEach(function(source) {
+    var citedMap = {};
+    (source.quoted_evidence || []).forEach(function(citation) {
+      var id = citation && citation.evidence_id;
+      if (!id) return;
+      if (!citedMap[id]) citedMap[id] = [];
+      if (citation.quote) citedMap[id].push(citation.quote);
+    });
     var card = aiNode('article', undefined, 'source-card');
     card.id = 'source-' + source.ref;
     var title = aiNode('div', undefined, 'source-title');
@@ -125,28 +176,39 @@ function renderAiSources(sources) {
     }
     var states = {full: '已保存详情', list_only: '仅列表，详情待补', partial: '详情不完整', unknown: '完整度未知'};
     card.append(title, aiNode('p', [source.time, source.category, states[source.crawl_status] || '详情不完整'].filter(Boolean).join(' · '), 'source-meta'));
-    card.append(aiNode('span', '正文节选', 'source-label'), aiNode('p', source.content || '暂无正文', 'source-body'));
-    if (source.comments.length) {
+    var bodyId = 'p:' + source.post_id;
+    var bodyQuotes = citedMap[bodyId];
+    var bodyLabel = aiNode('span', '正文节选', 'source-label');
+    if (bodyQuotes) bodyLabel.append(aiNode('span', '已引用', 'cited-badge'));
+    var bodyEl = aiNode('p', undefined, bodyQuotes ? 'source-body is-cited' : 'source-body');
+    appendHighlightedText(bodyEl, source.content || '暂无正文', bodyQuotes);
+    card.append(bodyLabel, bodyEl);
+    var comments = (source.comments || []).slice();
+    var seenCmt = {};
+    comments.forEach(function(c) { seenCmt['c:' + source.post_id + ':' + c.id] = true; });
+    (source.quoted_evidence || []).forEach(function(citation) {
+      if (citation && citation.kind === 'comment' && citation.evidence_id && !seenCmt[citation.evidence_id]) {
+        seenCmt[citation.evidence_id] = true;
+        var parts = String(citation.evidence_id).split(':');
+        comments.push({id: parts[2] || '', time: citation.time || '', content: citation.quote || '', parent_id: '', parent_content: citation.context || ''});
+      }
+    });
+    if (comments.length) {
       var details = aiNode('details');
       details.open = true;
-      details.append(aiNode('summary', '评论证据与上下文 · ' + source.comments.length + ' 条'));
-      source.comments.forEach(function(comment) {
-        var item = aiNode('blockquote', undefined, 'source-comment');
-        item.append(aiNode('small', [comment.time, '评论 #' + comment.id, comment.parent_id ? '回复评论 #' + comment.parent_id : ''].filter(Boolean).join(' · ')), document.createTextNode(comment.content));
+      details.append(aiNode('summary', '评论证据与上下文 · ' + comments.length + ' 条'));
+      comments.forEach(function(comment) {
+        var cmtId = 'c:' + source.post_id + ':' + comment.id;
+        var cmtQuotes = citedMap[cmtId];
+        var item = aiNode('blockquote', undefined, cmtQuotes ? 'source-comment is-cited' : 'source-comment');
+        var meta = aiNode('small', [comment.time, comment.id ? '评论 #' + comment.id : '', comment.parent_id ? '回复评论 #' + comment.parent_id : ''].filter(Boolean).join(' · '));
+        if (cmtQuotes) meta.append(aiNode('span', '已引用', 'cited-badge'));
+        item.append(meta);
+        appendHighlightedText(item, comment.content, cmtQuotes);
         if (comment.parent_content) item.append(aiNode('small', '所回复的原评论：' + comment.parent_content));
         details.append(item);
       });
       card.append(details);
-    }
-    if (source.quoted_evidence && source.quoted_evidence.length) {
-      var proof = aiNode('details');
-      proof.append(aiNode('summary', '回答引用的原文 · ' + source.quoted_evidence.length + ' 处'));
-      source.quoted_evidence.forEach(function(citation) {
-        var quote = aiNode('blockquote', undefined, 'source-comment');
-        quote.append(aiNode('small', (citation.kind === 'comment' ? '评论' : '正文') + ' · ' + citation.evidence_id), document.createTextNode(citation.quote));
-        proof.append(quote);
-      });
-      card.append(proof);
     }
     target.append(card);
   });

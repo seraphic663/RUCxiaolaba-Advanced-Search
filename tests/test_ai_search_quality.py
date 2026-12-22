@@ -400,3 +400,62 @@ def test_browse_card_schema_and_head_tail_comment_sampling(tmp_path):
     ], ["攻略"])
     assert set(cards[0].keys()) == {"post_id", "time", "star", "cmt", "body", "cmts"}
     assert "cmts" not in cards[1]
+
+
+def test_conclusion_cleaning_and_verify_gating(tmp_path):
+    from app.services.ai_answer_grounding import clean_conclusion
+
+    assert clean_conclusion({"conclusion": "结论： 本校学生单次10元，办20次卡均价8元。"}) == "本校学生单次10元，办20次卡均价8元。"
+    assert clean_conclusion({"conclusion": "带非法引用[1]"}) == ""
+    assert render_claims([{"text": "据回复，10元。", "citations": [{"source_ref": 1}]}], "单次10元。") == "据回复，10元。[1]\n\n结论：单次10元。"
+
+    config = AiSearchConfigStore(tmp_path / "ai.json")
+    config.save({"api_key": "fake"})
+
+    def run_with_verify(conclusion_supported: bool):
+        class Client:
+            def chat(self, settings, messages, **kwargs):
+                task = messages[0]["content"]
+                data = json.loads(messages[-1]["content"])
+                if "任务：plan" in task:
+                    return json.dumps({"queries": ["图书馆"]}, ensure_ascii=False), {}
+                if "任务：rank" in task:
+                    cand = data["candidates"][0]
+                    return json.dumps({"answerable": True, "ranking": [
+                        {"post_id": cand["post_id"], "relevance": 3, "evidence_ids": [], "supports_answer": True}
+                    ]}, ensure_ascii=False), {}
+                if "任务：answer" in task:
+                    p = data["sources"][0]["passages"][-1]
+                    return json.dumps({
+                        "answerable": True,
+                        "claims": [{"text": "据历史回复，" + p["text"], "evidence": [{"id": p["id"], "quote": p["text"]}]}],
+                        "conclusion": "综合来看，可参考该条回复。",
+                    }, ensure_ascii=False), {}
+                assert data.get("conclusion") == "综合来看，可参考该条回复。"
+                return json.dumps({
+                    "answerable": True,
+                    "supported_claim_indices": [0],
+                    "conclusion_supported": conclusion_supported,
+                }, ensure_ascii=False), {}
+
+        root = Path(__file__).resolve().parents[1]
+        return AiSearchService(SearchService(root / "demo/posts.db", root / "demo/bigram_index.db"), config, client=Client()).run({"query": "图书馆开放信息"})
+
+    res_ok = run_with_verify(True)
+    assert res_ok["conclusion"] == "综合来看，可参考该条回复。"
+    assert res_ok["answer"].endswith("\n\n结论：综合来看，可参考该条回复。")
+
+    res_drop = run_with_verify(False)
+    assert res_drop["conclusion"] == ""
+    assert "结论：" not in res_drop["answer"]
+
+
+def test_ui_templates_highlight_inline_without_separate_quoted_section():
+    root = Path(__file__).resolve().parents[1]
+    admin_js = (root / "app/templates/admin_ai_search.js").read_text(encoding="utf-8")
+    public_html = (root / "app/templates/public_ai_search.html").read_text(encoding="utf-8")
+    assert "回答引用的原文" not in admin_js
+    assert "回答引用的原文" not in public_html
+    assert "cited-quote" in admin_js and "is-cited" in admin_js
+    assert "cited-quote" in public_html and "is-cited" in public_html
+
