@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.http.routes import admin, admin_ai_benchmark, admin_ai_search, admin_config, admin_crawl, public
+from app.http.routes import admin, admin_ai_benchmark, admin_ai_search, admin_config, admin_crawl, public, public_ai_search
 
 GET_ROUTES = {
     "/": public.main_page,
@@ -11,6 +11,8 @@ GET_ROUTES = {
     "/api/comments": public.comments,
     "/api/categories": public.categories,
     "/healthz": public.health,
+    "/ai-search": public_ai_search.page,
+    "/api/ai-search/quota": public_ai_search.quota,
     "/admin": admin.get,
     "/admin/reports": admin.reports_page,
     "/admin/crawl": admin.crawl_page,
@@ -28,6 +30,7 @@ GET_ROUTES = {
 
 POST_ROUTES = {
     "/admin": admin.post,
+    "/api/ai-search": public_ai_search.search,
     "/api/admin/ai-search": admin_ai_search.search,
     "/api/admin/ai-search/settings": admin_ai_search.save_settings,
     "/api/admin/ai-search/test": admin_ai_search.test_connection,

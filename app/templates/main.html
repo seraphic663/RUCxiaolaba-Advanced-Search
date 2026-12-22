@@ -196,6 +196,7 @@ html.hide-stats .post-stats-inline { display: none; }
     <button type="button" id="scope-content" class="ui-choice active" aria-pressed="true" onclick="setSearchScope('content')">正文</button>
     <button type="button" id="scope-comments" class="ui-choice" aria-pressed="false" onclick="setSearchScope('comments')">评论</button>
     <button type="button" id="scope-all" class="ui-choice" aria-pressed="false" onclick="setSearchScope('all')">正文 + 评论</button>
+    <a id="public-ai-link" class="ui-choice" href="/ai-search" style="margin-left:auto;text-decoration:none;border-color:#b25e48;color:#b25e48;font-weight:600;">AI 问答 ↗</a>
     <span class="search-scope-hint" id="scope-hint" aria-live="polite" hidden></span>
   </div>
 </div>
@@ -267,6 +268,10 @@ __SHARED_UI_JS__
 
 // ===== State =====
 var publicAccessPolicy = __PUBLIC_ACCESS_JSON__;
+if (publicAccessPolicy && publicAccessPolicy.ai_search === false) {
+  var aiLinkEl = document.getElementById('public-ai-link');
+  if (aiLinkEl) aiLinkEl.hidden = true;
+}
 let currentPage = 1;
 let currentSort = 'time';
 let currentQuery = '';

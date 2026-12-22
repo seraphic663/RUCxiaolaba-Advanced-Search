@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 问答 — RUC小喇叭</title><link rel="icon" href="/favicon.svg">
+<script>document.documentElement.dataset.theme=localStorage.getItem('rucxlb-theme')==='dark'?'dark':'light';</script>
+<style>__ADMIN_TOOLS_CSS__
+__ADMIN_AI_SEARCH_CSS__
+.quota-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #e2d5c8);
+  background: var(--panel, #fff);
+  color: var(--ink, #292f34);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.quota-pill.is-admin { border-color: #467a93; color: #467a93; }
+.quota-pill.is-empty { border-color: #b25e48; color: #b25e48; }
+.quota-sub { font-size: 0.85rem; color: var(--muted, #68716f); margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<header class="tool-header">
+  <a class="brand" href="/">RUC 小喇叭 · AI 问答</a>
+  <nav aria-label="导航">
+    <a href="/">返回搜索</a>
+    <button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="切换深色模式"><span class="theme-icon">☾</span></button>
+  </nav>
+</header>
+<main class="tool-main ai-main">
+  <div class="ai-heading">
+    <div>
+      <p class="eyebrow">带着问题，直达原帖与评论</p>
+      <h1>AI 问答</h1>
+      <p class="muted">基于已收录的正文与评论检索证据并回答，每条说法附原帖引用可核对。</p>
+    </div>
+    <span class="quota-pill" id="quota-badge" role="status">正在读取额度…</span>
+  </div>
+  <form class="ai-query-panel" id="query-form">
+    <label class="query-label" for="ai-query">想问什么？</label>
+    <textarea id="ai-query" rows="3" maxlength="500" required placeholder="例如：2026年3月学校游泳馆课外游泳多少钱一次，评论有没有更正？"></textarea>
+    <div class="query-controls">
+      <label>范围<select id="ai-scope"><option value="all">正文 + 评论</option><option value="content">仅正文</option></select></label>
+      <label>来源数<select id="ai-top-k"><option value="4">4 篇</option><option value="6" selected>6 篇</option></select></label>
+      <button class="primary search-button" type="submit" id="search-button">提问 <span aria-hidden="true">↗</span></button>
+    </div>
+    <details class="query-dates"><summary>限定帖子发布时间</summary><div class="date-fields"><label>开始日期<input id="ai-date-from" type="date"></label><label>结束日期<input id="ai-date-to" type="date"></label></div></details>
+    <p class="quota-sub" id="quota-hint">普通设备每 24 小时可提问 5 条（超时或报错不扣额度）；管理员登录态不限次数。</p>
+  </form>
+  <p class="search-progress muted" id="search-progress" role="status" aria-live="polite"></p>
+  <p class="ai-error" id="search-error" role="alert" hidden></p>
+  <div id="search-warnings" role="status"></div>
+  <div class="ai-empty" id="ai-empty">
+    <span class="empty-symbol" aria-hidden="true">⌕</span>
+    <h2>先提一个校园问题</h2>
+    <p>系统会检索相关帖子与评论，梳理更正与不同说法，并附原帖出处。</p>
+    <p class="note">历史用户陈述不等于当前官方通知，请点击引用核对原文。</p>
+  </div>
+  <section id="ai-results" hidden aria-label="问答结果">
+    <div class="result-summary" id="result-summary"></div>
+    <div class="ai-result-grid">
+      <section class="answer-panel" aria-labelledby="answer-heading">
+        <div class="section-title"><h2 id="answer-heading">回答</h2><span class="note">AI 整理 · 请对照原帖</span></div>
+        <div id="ai-answer" class="answer-content"></div>
+        <div class="query-chips" id="query-chips" aria-label="实际检索词"></div>
+        <div id="search-stages" class="note"></div>
+      </section>
+      <section class="sources-panel" aria-labelledby="sources-heading">
+        <h2 id="sources-heading">检索来源 <span id="source-count"></span></h2>
+        <div id="ai-sources"></div>
+      </section>
+    </div>
+  </section>
+</main>
+<script>__SHARED_UI_JS__
+__ADMIN_AI_COMMON_JS__
+(function() {
+  var isAdmin = __IS_ADMIN_JSON__;
+  var aiEnabled = __AI_ENABLED_JSON__;
+  var commentsSearchAllowed = __COMMENTS_SEARCH_JSON__;
+  var quotaState = null;
+
+  function formatReset(sec) {
+    if (!sec || sec <= 60) return '不到 1 分钟';
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    if (h > 0 && m > 0) return '约 ' + h + ' 小时 ' + m + ' 分钟';
+    if (h > 0) return '约 ' + h + ' 小时';
+    return '约 ' + m + ' 分钟';
+  }
+
+  function renderQuota(q) {
+    quotaState = q;
+    var badge = aiEl('quota-badge');
+    var btn = aiEl('search-button');
+    var hint = aiEl('quota-hint');
+    badge.className = 'quota-pill';
+    if (!aiEnabled) {
+      badge.textContent = '暂未开放';
+      badge.className = 'quota-pill is-empty';
+      btn.disabled = true;
+      hint.textContent = '管理员已暂停普通访客 AI 问答，请返回主页使用免费检索。';
+      return;
+    }
+    if (!q || q.unlimited) {
+      badge.textContent = '管理员 · 不限次数';
+      badge.className = 'quota-pill is-admin';
+      btn.disabled = false;
+      hint.textContent = '当前为管理员登录态，不消耗访客额度。';
+      return;
+    }
+    badge.textContent = '24h 剩余 ' + q.remaining + ' / ' + q.limit + ' 条';
+    if (q.remaining <= 0) {
+      badge.className = 'quota-pill is-empty';
+      btn.disabled = true;
+      hint.textContent = '当前额度已用尽，预计 ' + formatReset(q.reset_in_seconds) + ' 后恢复。';
+    } else {
+      btn.disabled = false;
+      var tail = q.used > 0 ? (' · 最早一条 ' + formatReset(q.reset_in_seconds) + ' 后释放') : '';
+      hint.textContent = '普通设备每 ' + q.window_hours + ' 小时可提问 ' + q.limit + ' 条（超时或报错不扣额度）' + tail + '。';
+    }
+  }
+
+  if (!commentsSearchAllowed) {
+    var scopeSel = aiEl('ai-scope');
+    scopeSel.value = 'content';
+    scopeSel.options[0].disabled = true;
+  }
+
+  function loadQuota() {
+    fetch('/api/ai-search/quota', {cache: 'no-store'})
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (typeof data.enabled === 'boolean') aiEnabled = data.enabled;
+        renderQuota(data.quota);
+        if (!data.configured) {
+          aiEl('search-error').textContent = 'AI 接口尚未配置，暂不可用。';
+          aiEl('search-error').hidden = false;
+          aiEl('search-button').disabled = true;
+        }
+      })
+      .catch(function() {
+        aiEl('quota-badge').textContent = '额度读取失败';
+      });
+  }
+
+  function renderResult(data) {
+    aiEl('ai-empty').hidden = true;
+    aiEl('ai-results').hidden = false;
+    var stats = data.stats || {};
+    var summary = '本轮召回 ' + (stats.candidate_count || 0) + ' 篇候选 · 展示 ' + ((data.sources || []).length) + ' 篇来源 · ' + ((stats.elapsed_ms || 0) / 1000).toFixed(1) + ' 秒';
+    if (isAdmin && stats.ai_calls) summary += ' · AI 调用 ' + stats.ai_calls + ' 次';
+    aiEl('result-summary').textContent = summary;
+
+    var answerBox = aiEl('ai-answer');
+    answerBox.innerHTML = '';
+    if (data.answer) {
+      String(data.answer).split(/\n+/).forEach(function(line) {
+        if (!line.trim()) return;
+        var p = document.createElement('p');
+        p.innerHTML = aiEsc(line).replace(/\[(\d+)\]/g, '<a class="citation" href="#source-$1">[$1]</a>');
+        answerBox.appendChild(p);
+      });
+    } else {
+      var empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = data.abstention_reason || '未找到足够依据回答该问题。';
+      answerBox.appendChild(empty);
+    }
+
+    var chips = aiEl('query-chips');
+    chips.innerHTML = '';
+    (data.queries || []).forEach(function(q) {
+      var span = document.createElement('span');
+      span.className = 'query-chip';
+      span.textContent = q;
+      chips.appendChild(span);
+    });
+
+    var stages = aiEl('search-stages');
+    if (stages) {
+      stages.textContent = (stats.stages || []).map(function(s) {
+        return s.name + ' ' + ((s.ms || 0) / 1000).toFixed(1) + 's';
+      }).join(' · ');
+    }
+
+    var sources = data.sources || [];
+    aiEl('source-count').textContent = sources.length + ' 篇';
+    var srcBox = aiEl('ai-sources');
+    srcBox.innerHTML = '';
+    sources.forEach(function(src, idx) {
+      var card = document.createElement('article');
+      card.className = 'source-card';
+      card.id = 'source-' + (idx + 1);
+      var postUrl = '/?q=' + encodeURIComponent(String(src.post_id || ''));
+      var body = '<div class="source-head"><strong>[' + (idx + 1) + '] 帖子 #' + aiEsc(src.post_id || '') + '</strong>'
+        + (src.create_time ? '<span class="muted"> ' + aiEsc(src.create_time) + '</span>' : '')
+        + (src.category_name ? '<span class="muted"> · ' + aiEsc(src.category_name) + '</span>' : '')
+        + '</div>';
+      if (src.content_excerpt || src.content) {
+        body += '<p class="source-excerpt">' + aiEsc(src.content_excerpt || src.content) + '</p>';
+      }
+      var ev = src.evidence_comments || src.comments || [];
+      if (ev.length) {
+        body += '<details open><summary>评论证据 · ' + ev.length + ' 条</summary><div class="evidence-list">';
+        ev.forEach(function(c) {
+          body += '<div class="evidence-item"><div class="note">' + aiEsc(c.create_time || '') + (c.comment_id ? ' · 评论 #' + aiEsc(c.comment_id) : '') + '</div><div>' + aiEsc(c.detail || c.text || '') + '</div></div>';
+        });
+        body += '</div></details>';
+      }
+      card.innerHTML = body;
+      srcBox.appendChild(card);
+    });
+
+    var warnBox = aiEl('search-warnings');
+    warnBox.innerHTML = '';
+    (data.warnings || []).forEach(function(w) {
+      var p = document.createElement('p');
+      p.className = 'note';
+      p.textContent = w;
+      warnBox.appendChild(p);
+    });
+  }
+
+  aiEl('query-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    var q = aiEl('ai-query').value.trim();
+    if (!q) return;
+    aiEl('search-error').hidden = true;
+    aiEl('search-button').disabled = true;
+    aiEl('search-progress').textContent = '正在检索帖子与评论并生成回答（通常 7–20 秒）…';
+    fetch('/api/ai-search', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        query: q,
+        scope: aiEl('ai-scope').value,
+        top_k: Number(aiEl('ai-top-k').value) || 6,
+        date_from: aiEl('ai-date-from').value || '',
+        date_to: aiEl('ai-date-to').value || ''
+      })
+    })
+      .then(function(r) { return r.json().then(function(d) { return {ok: r.ok, data: d}; }); })
+      .then(function(res) {
+        if (res.data && res.data.quota) renderQuota(res.data.quota);
+        if (!res.ok || !res.data.ok) {
+          aiEl('search-error').textContent = (res.data && res.data.message) || '提问失败，请稍后重试。';
+          aiEl('search-error').hidden = false;
+          return;
+        }
+        renderResult(res.data);
+      })
+      .catch(function() {
+        aiEl('search-error').textContent = '网络请求失败，请稍后重试（本次未扣额度）。';
+        aiEl('search-error').hidden = false;
+      })
+      .finally(function() {
+        aiEl('search-progress').textContent = '';
+        if (aiEnabled && (!quotaState || quotaState.unlimited || quotaState.remaining > 0)) {
+          aiEl('search-button').disabled = false;
+        }
+      });
+  });
+
+  loadQuota();
+})();
+</script>
+</body></html>

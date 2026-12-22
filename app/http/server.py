@@ -25,6 +25,7 @@ from app.services.ai_search_config import AiSearchConfigStore
 from app.services.ai_search_service import AiSearchService
 from app.services.auth_service import AdminAuthService
 from app.services.public_access_policy import PublicAccessPolicy
+from app.services.public_ai_quota import PublicAiQuotaStore
 from app.services.search_service import SearchService
 from app.services.template_service import TemplateService
 from crawler.config import default_cookie_config
@@ -180,11 +181,15 @@ class ApplicationContext:
     ai_search: AiSearchService | None = None
     ai_benchmark: AiSearchBenchmarkService | None = None
     public_access: PublicAccessPolicy | None = None
+    public_ai_quota: PublicAiQuotaStore | None = None
 
     def __post_init__(self):
         if self.public_access is None:
             policy_path = Path(self.posts_db).with_name(".public_access_settings.json")
             self.public_access = PublicAccessPolicy(policy_path)
+        if self.public_ai_quota is None:
+            quota_path = Path(self.posts_db).with_name(".public_ai_quota.db")
+            self.public_ai_quota = PublicAiQuotaStore(quota_path)
         if self.ai_search is not None and self.ai_benchmark is None:
             self.ai_benchmark = AiSearchBenchmarkService(
                 self.ai_search, self.ai_search.config.path.parent / "ai-search-bench"
@@ -194,6 +199,9 @@ class ApplicationContext:
 def build_context() -> ApplicationContext:
     public_access_path = os.environ.get("PUBLIC_ACCESS_SETTINGS_FILE") or str(
         Path(SQLITE_DB).with_name(".public_access_settings.json")
+    )
+    public_ai_quota_path = os.environ.get("PUBLIC_AI_QUOTA_DB") or str(
+        Path(SQLITE_DB).with_name(".public_ai_quota.db")
     )
     return ApplicationContext(
         posts_db=SQLITE_DB,
@@ -213,6 +221,7 @@ def build_context() -> ApplicationContext:
         auth=AdminAuthService(SESSION_TTL, CSRF_TTL),
         templates=TemplateService(TEMPLATES_DIR),
         public_access=PublicAccessPolicy(public_access_path),
+        public_ai_quota=PublicAiQuotaStore(public_ai_quota_path),
         ai_search=AiSearchService(
             SearchService(SQLITE_DB, BIGRAM_DB or None, SYMBOL_DB or None),
             AiSearchConfigStore(os.environ.get(
