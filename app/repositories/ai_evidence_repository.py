@@ -52,11 +52,17 @@ class AiEvidenceRepository:
         """
         if not bigram_db or not Path(bigram_db).exists():
             return []
+        stopwords = set("的了呢吗呀啊哪什怎么何请问到底现在个想能可到里有是会在和与及或还都就也要被把给对从去来多多少几")
         runs = re.findall(r"[\u3400-\u9fff]{3,}", question)
         phrases = []
-        for width in (6, 5, 4, 3):
-            group = list(dict.fromkeys(run[i:i + width] for run in runs for i in range(len(run) - width + 1)))
-            phrases.extend(group[:14])
+        for width in (4, 3):
+            group = [
+                run[i:i + width]
+                for run in runs
+                for i in range(len(run) - width + 1)
+                if not stopwords.intersection(run[i:i + width])
+            ]
+            phrases.extend(list(dict.fromkeys(group))[:12])
         counts = {}
         try:
             with connect_readonly(self.posts_db, bigram_db) as conn:
@@ -66,17 +72,119 @@ class AiEvidenceRepository:
                         "join bigram.search_rows m on m.row_id=f.rowid where f.tokens match ?",
                         (bigram_query(phrase),),
                     ).fetchone()[0]
-                    if count:
+                    if 0 < count < 50000:
                         counts[phrase] = count
         except sqlite3.Error:
             return []
         if not counts:
             return []
-        best = max(counts, key=lambda phrase: len(phrase) ** 2 / math.log(2 + counts[phrase]))
-        particles = set("的了呢吗呀啊哪什怎么何请问到底现在个想能可到里")
-        subjects = [phrase for phrase in counts if len(phrase) == 3 and not particles.intersection(phrase)]
-        core = max(subjects, key=lambda phrase: counts[phrase]) if subjects else best
-        return list(dict.fromkeys([best, core]))
+        ranked = sorted(counts, key=lambda phrase: len(phrase) ** 2 / math.log(2 + counts[phrase]), reverse=True)
+        return ranked[:2]
+
+    def post_engagement(self, post_ids: list[str]) -> dict[str, dict]:
+        """Batch-load engagement counts (comment_count, star_count) for candidates."""
+        if not post_ids or not self.posts_db.exists():
+            return {}
+        unique = list(dict.fromkeys(post_ids))
+        result: dict[str, dict] = {}
+        with connect_readonly(self.posts_db) as conn:
+            columns = {row[1] for row in conn.execute("pragma table_info(posts)")}
+            cmt_expr = "coalesce(comment_count, 0)" if "comment_count" in columns else "0"
+            star_expr = "coalesce(star_count, 0)" if "star_count" in columns else "0"
+            for start in range(0, len(unique), 200):
+                batch = unique[start:start + 200]
+                placeholders = ",".join("?" for _ in batch)
+                for row in conn.execute(
+                    f"select id, {cmt_expr} as cmt_cnt, {star_expr} as star_cnt "
+                    f"from posts where id in ({placeholders})",
+                    batch,
+                ):
+                    result[str(row["id"])] = {
+                        "comment_count": int(row["cmt_cnt"] or 0),
+                        "star_count": int(row["star_cnt"] or 0),
+                    }
+        return result
+
+    def batch_snippet_comments(self, post_ids: list[str], terms: list[str],
+                               per_post: int = 2, long_post_limit: int = 3,
+                               engagement: dict[str, dict] | None = None) -> dict[str, list[dict]]:
+        """Fast batch read of top short comments for browse-stage snippets.
+
+        Normal threads (<=40 comments, ~99.3% of corpus) are fetched in batches.
+        Long threads (>40 comments) use bounded per-post head(15) + tail(25) SQL queries
+        so 1000-comment mega-threads never blow up SQLite scan IO.
+        """
+        if not post_ids or not self.posts_db.exists():
+            return {}
+        unique = list(dict.fromkeys(post_ids))
+        clean_terms = [t.casefold() for t in dict.fromkeys(terms) if t][:24]
+        eng = engagement or {}
+        normal_ids = [pid for pid in unique if eng.get(pid, {}).get("comment_count", 0) <= 40]
+        long_ids = [pid for pid in unique if eng.get(pid, {}).get("comment_count", 0) > 40]
+
+        grouped: dict[str, list[sqlite3.Row]] = {}
+        with connect_readonly(self.posts_db) as conn:
+            for start in range(0, len(normal_ids), 100):
+                batch = normal_ids[start:start + 100]
+                placeholders = ",".join("?" for _ in batch)
+                for row in conn.execute(
+                    f"select post_id, comment_id, parent_comment_id, detail, create_time "
+                    f"from comments where post_id in ({placeholders}) "
+                    f"order by post_id, create_time asc",
+                    batch,
+                ):
+                    pid = str(row["post_id"])
+                    bucket = grouped.setdefault(pid, [])
+                    if len(bucket) < 40:
+                        bucket.append(row)
+            for pid in long_ids:
+                head = conn.execute(
+                    "select post_id, comment_id, parent_comment_id, detail, create_time "
+                    "from comments where post_id=? order by create_time asc limit 15",
+                    (pid,),
+                ).fetchall()
+                tail = conn.execute(
+                    "select post_id, comment_id, parent_comment_id, detail, create_time "
+                    "from comments where post_id=? order by create_time desc limit 25",
+                    (pid,),
+                ).fetchall()
+                seen_cid: set[str] = set()
+                merged = []
+                for row in (*head, *reversed(tail)):
+                    cid = str(row["comment_id"] or "")
+                    if cid not in seen_cid:
+                        seen_cid.add(cid)
+                        merged.append(row)
+                if merged:
+                    grouped[pid] = merged
+
+        boilerplate = {"谢谢", "谢谢！", "好的谢谢！", "谢谢你", "谢", "蹲", "蹲蹲", "同问", "顶", "dd", "+1"}
+        out: dict[str, list[dict]] = {}
+        for pid, rows in grouped.items():
+            total_in_thread = max(len(rows), int(eng.get(pid, {}).get("comment_count", 0)))
+
+            def score(row):
+                text = str(row["detail"] or "").strip()
+                low = text.casefold()
+                hits = sum(term in low for term in clean_terms)
+                informative = bool(re.search(r"\d|[一二三四五六七八九十]点|元|块|层|楼|可以|不用|不能|需要|建议", text))
+                generic = text in boilerplate or len(text) <= 1
+                return (hits * 3 + informative * 2 - generic * 10, str(row["create_time"] or ""))
+
+            k = long_post_limit if total_in_thread > 10 else per_post
+            selected = sorted(rows, key=score, reverse=True)[:k]
+            out[pid] = [
+                {
+                    "id": str(row["comment_id"] or ""),
+                    "parent_id": str(row["parent_comment_id"] or ""),
+                    "content": excerpt(row["detail"], terms, 70),
+                    "time": str(row["create_time"] or ""),
+                    "parent_content": "",
+                }
+                for row in selected
+                if str(row["detail"] or "").strip()
+            ]
+        return out
 
     def comments(self, post_id: str, terms: list[str], limit: int = 8) -> list[dict]:
         if not self.posts_db.exists():
@@ -105,9 +213,9 @@ class AiEvidenceRepository:
         def score(row):
             text = str(row["detail"] or "").strip()
             hits = sum(term.casefold() in text.casefold() for term in terms if term)
-            numeric_answer = bool(re.search(r"\d|[一二三四五六七八九十]点|不外借|押证", text))
-            generic = text in {"谢谢", "谢谢！", "好的谢谢！", "谢", "蹲", "同问", "顶", "dd"}
-            return (hits * 3 + numeric_answer * 2 - generic * 10, str(row["create_time"] or ""))
+            informative = bool(re.search(r"\d|[一二三四五六七八九十]点|元|块|层|楼|可以|不用|不能|需要|建议", text))
+            generic = text in {"谢谢", "谢谢！", "好的谢谢！", "谢", "蹲", "蹲蹲", "同问", "顶", "dd"}
+            return (hits * 3 + informative * 2 - generic * 10, str(row["create_time"] or ""))
 
         selected = sorted(rows, key=score, reverse=True)[:limit]
         return [

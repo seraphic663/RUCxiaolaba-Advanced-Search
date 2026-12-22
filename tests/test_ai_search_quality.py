@@ -161,7 +161,7 @@ def test_unsupported_claim_or_missing_personal_context_never_becomes_answer(tmp_
             elif "任务：rank" in task:
                 candidate = data["candidates"][0]
                 response = {"answerable": True, "ranking": [{"post_id": candidate["post_id"], "relevance": 3,
-                    "evidence_ids": [p["id"] for p in candidate["passages"]], "supports_answer": True}]}
+                    "supports_answer": True}]}
             elif "任务：answer" in task:
                 p = data["sources"][0]["passages"][0]
                 response = {"answerable": True, "claims": [{"text": "这是未经支持的个人安排。", "evidence": [{
@@ -255,7 +255,7 @@ def test_rank_answerability_false_is_advisory_when_later_evidence_checks_succeed
             elif "任务：rank" in task:
                 d = data["candidates"][0]
                 response = {"answerable": False, "ranking": [{"post_id": d["post_id"], "relevance": 2,
-                    "evidence_ids": [p["id"] for p in d["passages"]], "supports_answer": False}]}
+                    "supports_answer": False}]}
             elif "任务：answer" in task:
                 p = data["sources"][0]["passages"][-1]
                 response = {"answerable": True, "claims": [{"text": "有用户回复：" + p["text"],
@@ -294,3 +294,109 @@ def test_historical_corpus_cannot_invent_official_or_realtime_answers(tmp_path, 
     assert result["answer_status"] == "no_answer" and not result["answer"] and not result["claims"]
     assert result["abstention_reason"] in {"no_current_official_source", "no_live_observations"}
     assert result["stats"]["ai_calls"] == 0
+    assert result["stats"]["retrieval_calls"] == 0 and result["sources"] == []
+
+
+def test_feature_fused_reranker_demotes_zero_comment_question_and_gates_high_star_rant():
+    from app.services.ai_search_retrieval import AiSearchRetrieval
+
+    docs = [
+        {"post_id": "1", "content": "请问图书馆开放时间是什么？", "comments": [],
+         "comment_count": 0, "star_count": 0, "time": "2026-06-01 10:00:00", "_rrf": 0.016},
+        {"post_id": "2", "content": "图书馆开放时间求问", "comments": [{"content": "早7晚10"}],
+         "comment_count": 5, "star_count": 1, "time": "2025-09-01 10:00:00", "_rrf": 0.016},
+        {"post_id": "3", "content": "今天心情不好吐槽一下生活，顺便大家加油", "comments": [{"content": "图书馆"}],
+         "comment_count": 200, "star_count": 500, "time": "2026-06-02 10:00:00", "_rrf": 0.01},
+    ]
+    AiSearchRetrieval._score(docs, "图书馆开放时间", ["图书馆 开放时间"], "2026-06-05 00:00:00")
+    ranked = [d["post_id"] for d in sorted(docs, key=lambda d: -d["retrieval_score"])]
+    assert ranked[0] == "2"
+    assert ranked.index("2") < ranked.index("1")
+    assert ranked.index("2") < ranked.index("3")
+
+
+def test_compound_cjk_query_shortening_recovers_zero_hit_query():
+    from app.services.ai_search_retrieval import _shorten_long_cjk_query
+
+    assert _shorten_long_cjk_query("校园卡 补办地点") == "校园卡 补办"
+    assert _shorten_long_cjk_query("游泳馆 课外游泳") == "游泳馆 课外"
+    assert _shorten_long_cjk_query("校园卡 补办") == ""
+
+
+def test_bounded_second_turn_followup_triggers_once_when_no_strong_hit(tmp_path):
+    config = AiSearchConfigStore(tmp_path / "ai.json")
+    config.save({"api_key": "fake"})
+
+    class Client:
+        rank_calls = 0
+
+        def chat(self, settings, messages, **kwargs):
+            task = messages[0]["content"]
+            data = json.loads(messages[-1]["content"])
+            if "任务：plan" in task:
+                return json.dumps({"queries": ["图书馆"]}, ensure_ascii=False), {}
+            if "任务：rank" in task:
+                self.rank_calls += 1
+                cand = data["candidates"][0]
+                if self.rank_calls == 1:
+                    return json.dumps({"answerable": False, "ranking": [
+                        {"post_id": cand["post_id"], "relevance": 2, "evidence_ids": [], "supports_answer": False}
+                    ], "followup_queries": ["自习"]}, ensure_ascii=False), {}
+                return json.dumps({"answerable": True, "ranking": [
+                    {"post_id": cand["post_id"], "relevance": 3, "evidence_ids": [], "supports_answer": True}
+                ], "followup_queries": ["不会再触发"]}, ensure_ascii=False), {}
+            if "任务：answer" in task:
+                p = data["sources"][0]["passages"][-1]
+                return json.dumps({"answerable": True, "claims": [{"text": "历史回复：" + p["text"],
+                    "evidence": [{"id": p["id"], "quote": p["text"]}]}]}, ensure_ascii=False), {}
+            return json.dumps({"answerable": True, "supported_claim_indices": [0]}, ensure_ascii=False), {}
+
+    root = Path(__file__).resolve().parents[1]
+    client = Client()
+    result = AiSearchService(SearchService(root / "demo/posts.db", root / "demo/bigram_index.db"), config, client=client).run({"query": "图书馆开放信息"})
+    assert client.rank_calls == 2
+    assert result["diagnostics"]["followup_triggered"] is True
+    assert result["answer_status"] == "generated"
+    assert result["stats"]["ai_calls"] == 5
+
+
+def test_long_natural_language_raw_question_skips_direct_scan():
+    from app.services.ai_search_retrieval import _should_skip_raw_question_scan
+
+    long_q = "新生卷绩点有什么老生经验攻略，比如考试部分怎么拿分最快？"
+    short_q = "图书馆开放时间"
+    assert _should_skip_raw_question_scan(long_q, [long_q, "绩点 攻略"], 0) is True
+    assert _should_skip_raw_question_scan(long_q, [long_q], 0) is False
+    assert _should_skip_raw_question_scan(short_q, [short_q, "图书馆 几点"], 0) is False
+    assert _should_skip_raw_question_scan(long_q, ["其他", long_q], 1) is False
+
+
+def test_browse_card_schema_and_head_tail_comment_sampling(tmp_path):
+    from app.services.ai_search_retrieval import AiSearchRetrieval
+
+    db = tmp_path / "long_thread.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript("""
+            create table posts(id text primary key, content text, comment_count int, star_count int);
+            create table comments(row_key text, comment_id text, post_id text,
+              parent_comment_id text, detail text, create_time text);
+            insert into posts values ('p1', '卷绩点攻略总帖', 50, 120);
+        """)
+        conn.execute("insert into comments values ('p1:c1','c1','p1','','1楼核心攻略：连续两年往年题最有效','2024-09-04 00:01:00')")
+        for i in range(2, 48):
+            conn.execute("insert into comments values (?,?,?,'','蹲蹲','2024-09-05 00:00:00')", (f"p1:c{i}", f"c{i}", "p1"))
+        conn.execute("insert into comments values ('p1:c49','c49','p1','','2026最新攻略补充：期中也重要','2026-01-01 00:00:00')")
+    repo = AiEvidenceRepository(db)
+    sampled = repo.batch_snippet_comments(["p1"], ["攻略", "往年题"], engagement={"p1": {"comment_count": 50}})["p1"]
+    assert len(sampled) == 3
+    texts = [c["content"] for c in sampled]
+    assert any("连续两年往年题" in t for t in texts)
+    assert any("2026最新攻略补充" in t for t in texts)
+    cards = AiSearchRetrieval.for_browse([
+        {"post_id": "p1", "time": "2024-09-04 00:00:00", "star_count": 120, "comment_count": 50,
+         "content": "卷绩点攻略总帖", "comments": sampled},
+        {"post_id": "p2", "time": "2024-09-04 00:00:00", "star_count": 0, "comment_count": 0,
+         "content": "无评论问帖", "comments": []},
+    ], ["攻略"])
+    assert set(cards[0].keys()) == {"post_id", "time", "star", "cmt", "body", "cmts"}
+    assert "cmts" not in cards[1]

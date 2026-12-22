@@ -95,11 +95,31 @@ class AiSearchBenchmarkService:
         cost = usage_cost(pricing_settings, usage, calls=calls, reported=reported)
         if unmetered:
             cost.update(usage_complete=False, unmetered_queries=unmetered)
+        splits: dict[str, dict[str, int]] = {}
+        recall_pool_hit = recall_snippet_hit = recall_read_hit = recall_total = followups = 0
+        for row in rows:
+            chk = row.get("check", {})
+            sp = row.get("case", {}).get("split") or chk.get("split") or "default"
+            bucket = splits.setdefault(sp, {"total": 0, "passed": 0})
+            bucket["total"] += 1
+            if chk.get("passed") is True:
+                bucket["passed"] += 1
+            if chk.get("recall_pool") is not None:
+                recall_total += 1
+                recall_pool_hit += int(bool(chk.get("recall_pool")))
+                recall_snippet_hit += int(bool(chk.get("recall_snippet")))
+                recall_read_hit += int(bool(chk.get("recall_read")))
+            if chk.get("followup_triggered"):
+                followups += 1
         return {"id": run_id, "label": report.get("label", run_id),
                 "created_at_beijing": report.get("created_at_beijing", ""), "model": report.get("model", ""),
                 "status": report.get("status", "complete"), "total": total, "completed": len(rows),
                 "passed": sum(row.get("check", {}).get("passed") is True for row in rows),
                 "failed": sum(row.get("check", {}).get("passed") is not True for row in rows),
+                "splits": splits,
+                "recall_metrics": {"total": recall_total, "pool": recall_pool_hit,
+                                   "snippet": recall_snippet_hit, "read": recall_read_hit,
+                                   "followups": followups},
                 "concurrency": report.get("concurrency", 1), "source": report.get("source", {}),
                 "manifest_matches": report.get("manifest_sha256") == manifest_hash,
                 "code_sha256": report.get("code_sha256", ""),

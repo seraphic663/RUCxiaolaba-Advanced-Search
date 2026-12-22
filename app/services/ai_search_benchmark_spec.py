@@ -51,10 +51,20 @@ def evaluate(case: dict, result: dict) -> dict:
         failures.append("not_a_valid_abstention")
     if ids & set(case.get("exclude_post_ids", [])):
         failures.append("known_off_topic_source_shown")
+    diagnostics = result.get("diagnostics") or {}
+    evidence_set = set(case.get("evidence_post_ids", []))
+    pool_ids = set(diagnostics.get("pool_post_ids", []))
+    shortlist_ids = set(diagnostics.get("shortlist_post_ids", []))
+    selected_ids = set(diagnostics.get("selected_post_ids", [])) or ids
     return {"passed": not failures, "failures": failures,
+            "split": case.get("split", "default"),
             "expected_answerable": case["answerable"], "generated": generated,
-            "known_reference_retrieved": bool(ids & set(case.get("evidence_post_ids", []))),
-            "known_reference_cited": bool(cited_ids & set(case.get("evidence_post_ids", []))),
+            "known_reference_retrieved": bool(ids & evidence_set),
+            "known_reference_cited": bool(cited_ids & evidence_set),
+            "recall_pool": bool(pool_ids & evidence_set) if evidence_set else None,
+            "recall_snippet": bool(shortlist_ids & evidence_set) if evidence_set else None,
+            "recall_read": bool(selected_ids & evidence_set) if evidence_set else None,
+            "followup_triggered": bool(diagnostics.get("followup_triggered")),
             "review_required": True}
 
 
@@ -93,8 +103,8 @@ def validate_manifest(manifest: dict, db_path: Path) -> dict:
                         failures.append(case["id"] + ":answer_point_absent_from_reference:" + pattern)
             elif not case.get("negative_kind"):
                 failures.append(case["id"] + ":negative_reason_missing")
-            if case["id"] == "006" and any(snapshot["comments"] for snapshot in snapshots):
-                failures.append("006:unanswered_reference_changed_review_required")
+            if case.get("expect_zero_comments") and any(snapshot["comments"] for snapshot in snapshots):
+                failures.append(case["id"] + ":unanswered_reference_changed_review_required")
             if case.get("date_from") and case["date_from"] <= latest[:10] and case.get("negative_kind") == "empty_time_window":
                 failures.append(case["id"] + ":time_window_is_not_empty_anymore")
             references.append({"case_id": case["id"], "snapshots": snapshots})

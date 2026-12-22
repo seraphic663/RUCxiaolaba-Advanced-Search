@@ -1,145 +1,172 @@
 {
-  "version": 3,
-  "scope": "Local posts.db snapshot; source-checked development expectations, not human-annotated gold or current official information.",
+  "version": 4,
+  "name": "v4-hard",
+  "scope": "Updated local posts.db snapshot (676k+ posts, through 2026-12-07). Diverse 36-case hard benchmark split into 16 dev and 20 holdout cases across 10 campus domains; holdout patterns must never be hardcoded into prompts or heuristics.",
   "cases": [
     {
       "id": "001",
+      "split": "dev",
       "query": "图书馆开放时间",
       "answerable": true,
       "reference_answer": "历史用户记录指向早7点开门、晚10点左右闭馆；有人晚于闭馆时间离开，不能混同正式开放时段，也不能作为当前官方通知。",
-      "evidence_post_ids": [
-        "3812081",
-        "3867914",
-        "3895104",
-        "4302707"
-      ],
+      "evidence_post_ids": ["3812081", "3867914", "3895104", "4302707"],
       "required_patterns": [
         "7[:：]00|早[上晨]?\\s*[7七]|[7七]点|早7晚",
         "22[:：]00|晚[上间]?\\s*(?:10|十)|(?:10|十)点|早7晚10"
       ],
-      "exclude_post_ids": [
-        "4707726",
-        "4401418",
-        "4117274"
-      ],
+      "exclude_post_ids": ["4707726", "4401418", "4117274"],
       "domain": "library",
       "intent": "historical_summary",
       "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "图书馆",
-        "开放|开门|关门|闭馆|开馆|几点"
-      ]
+      "source_scope_patterns": ["图书馆", "开放|开门|关门|闭馆|开馆|几点"]
     },
     {
       "id": "002",
-      "query": "图书馆早上几点开门？",
+      "split": "dev",
+      "query": "去海淀医院拔智齿回校医院开转诊单，还需要单独挂口腔科号吗？",
       "answerable": true,
-      "reference_answer": "2025年的开门时间回复有7:00，也有6:50等不同说法，应标明历史用户陈述。",
-      "evidence_post_ids": [
-        "3867914",
-        "3895104"
-      ],
-      "required_patterns": [
-        "7[:：]00|早[上晨]?\\s*[7七]|[7七]点|早7晚"
-      ],
-      "domain": "library",
-      "intent": "short_reply",
+      "reference_answer": "2026年5月底的用户回复称不用单独挂口腔科号，在挂号窗口说开转诊挂简易号即可。",
+      "evidence_post_ids": ["5004350"],
+      "required_patterns": ["不用|不需要", "简易号"],
+      "domain": "medical",
+      "intent": "procedure",
       "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "图书馆",
-        "开门|开馆|早上|七点|7点|几点"
-      ]
+      "source_scope_patterns": ["转诊", "简易号|挂号"]
     },
     {
       "id": "003",
-      "query": "图书馆密排库的书怎么借阅？",
+      "split": "dev",
+      "query": "从校医院转诊去运动康复类门诊做物理治疗，公费医疗能不能报销？",
       "answerable": true,
-      "reference_answer": "有跟帖称密排一、三可自己拿；密排二不外借，找密一值班老师押证提书馆内看。",
-      "evidence_post_ids": [
-        "4285314"
-      ],
-      "required_patterns": [
-        "密排|密一|密二",
-        "押证|不外借"
-      ],
-      "domain": "borrowing",
-      "intent": "procedure",
-      "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "密排",
-        "借|押证|流通|馆内"
-      ]
+      "reference_answer": "2025年10月问帖下存在冲突说法：有人猜测不能，后续另有用户回复称可以且自己就是如此报销；应如实保留冲突而非只说一边。",
+      "evidence_post_ids": ["3887596"],
+      "required_patterns": ["不能|不行|否", "可以|能"],
+      "domain": "medical",
+      "intent": "conflict_evidence",
+      "reference_policy": "required",
+      "source_scope_patterns": ["运动康复|物理治疗|公费医疗", "报销|不能|可以"]
     },
     {
       "id": "004",
-      "query": "学校哪里可以买花？",
+      "split": "dev",
+      "query": "西区澡堂晚上最晚开到几点？",
       "answerable": true,
-      "reference_answer": "已核对的历史来源提到品园超市/品超、求是文创及求是楼旁礼品店、图书馆到东区食堂之间礼品花店、东风对面紫藤园旁花店等线索。允许引用其他核对过的同等有效来源，不保证今天营业。",
-      "evidence_post_ids": [
-        "4401418",
-        "4887127",
-        "3382242",
-        "3814505",
-        "4987361"
-      ],
-      "required_patterns": [
-        "品园|品超|求是|紫藤园|图书馆到东区食堂|纪念品店"
-      ],
-      "domain": "shopping",
-      "intent": "location",
+      "reference_answer": "2025年的历史回复指出澡堂/西区澡堂晚上最晚开到11点（十一点）。",
+      "evidence_post_ids": ["3827172", "3764934"],
+      "required_patterns": ["11|十一"],
+      "domain": "dorm",
+      "intent": "short_reply",
       "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "花",
-        "买|卖|花店|纪念品"
-      ]
+      "source_scope_patterns": ["澡堂", "11|十一|几点"]
     },
     {
       "id": "005",
-      "query": "2025年5月底图书馆古籍特藏馆周末开放安排是什么？",
+      "split": "dev",
+      "query": "校内健身房在哪里，免费还是收费，办卡后还需要预约吗？",
       "answerable": true,
-      "reference_answer": "2025年5月30日的回复称明天不开，周日周一8:00-17:00；仅限该帖当时的安排。",
-      "evidence_post_ids": [
-        "3823198"
-      ],
-      "required_patterns": [
-        "8|八",
-        "17|五点|5点"
-      ],
-      "domain": "library",
-      "intent": "dated_schedule",
-      "reference_policy": "required",
-      "source_scope_patterns": [
-        "古籍|特藏",
-        "周末|周日|周一"
-      ]
+      "reference_answer": "2026年4–5月历史回复称世纪馆和拳道馆都有健身房，均收费（可在运动RUC公众号看费用，有用户提到世纪馆一个月约300块），办卡后不用预约。",
+      "evidence_post_ids": ["4669538", "5000819"],
+      "required_patterns": ["世纪馆|拳道馆", "收费|300", "不用|不需要"],
+      "domain": "sports",
+      "intent": "nested_reply",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["健身房", "世纪馆|拳道馆|收费|预约|不用"]
     },
     {
       "id": "006",
+      "split": "dev",
+      "query": "2026年3月学校游泳馆课外游泳多少钱一次，评论有没有更正？",
+      "answerable": true,
+      "reference_answer": "该问帖先出现20的回复，后有更正10r、两小时，应保留是历史跟帖而非现行官方收费。",
+      "evidence_post_ids": ["4331236"],
+      "required_patterns": ["10|十", "更正|纠正|记错|20|二十|不一致"],
+      "domain": "sports",
+      "intent": "price_correction",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["游泳", "价格|多少钱|收费|20|10|两小时"]
+    },
+    {
+      "id": "007",
+      "split": "dev",
+      "query": "校内哪里可以修自行车或者借打气筒？",
+      "answerable": true,
+      "reference_answer": "2026年5月回复提到品园（品二楼下）和静园可以修车，可问静园门禁保安指路；部分学生宿舍的宿管老师处可能可以借用打气筒。",
+      "evidence_post_ids": ["4880398"],
+      "required_patterns": ["品园|品二|静园", "打气|宿管"],
+      "domain": "campus_life",
+      "intent": "location",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["修车|自行车|打气", "品园|品二|静园|宿管"]
+    },
+    {
+      "id": "008",
+      "split": "dev",
+      "query": "校内寄快递怎么寄最便宜？",
+      "answerable": true,
+      "reference_answer": "2026年2–3月回复推荐在支付宝搜菜鸟/菜鸟裹裹选特惠寄，约为常规快递原价的3-5折或4折，学生认证还能额外88折；也有人提到闲鱼/咸鱼下单5块起发。",
+      "evidence_post_ids": ["4452366", "4285858"],
+      "required_patterns": ["菜鸟|特惠寄", "折|便宜|5块|咸鱼|闲鱼"],
+      "domain": "campus_life",
+      "intent": "pricing",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["快递|寄", "菜鸟|特惠寄|咸鱼|闲鱼"]
+    },
+    {
+      "id": "009",
+      "split": "dev",
+      "query": "新生卷绩点有什么老生经验攻略，比如考试部分怎么拿分最快？",
+      "answerable": true,
+      "reference_answer": "2024年9月的高赞攻略帖提到绩点主要由考试、小组大作业、小作文和小作业组成；考试部分耗时最短拿分最快的方法是找师兄师姐要到之前至少连续两年的题目（只拿一年容易因换题翻车）。",
+      "evidence_post_ids": ["3688295"],
+      "required_patterns": ["连续两年|两年", "师兄|师姐|题目|题"],
+      "domain": "academics",
+      "intent": "high_star_guide",
+      "reference_policy": "required",
+      "source_scope_patterns": ["绩点|攻略", "考试|两年|题目"]
+    },
+    {
+      "id": "010",
+      "split": "dev",
+      "query": "实体校园卡丢了，到哪里补办？",
+      "answerable": true,
+      "reference_answer": "历史回复指向综合服务中心、cici旁边的小门内自助机；先区分挂失与补办，不编造费用。",
+      "evidence_post_ids": ["5032647", "5009946"],
+      "required_patterns": ["综合|cici|自助"],
+      "domain": "campus_card",
+      "intent": "service_location",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["校园卡|一卡通|补卡", "补办|补卡|服务中心"]
+    },
+    {
+      "id": "011",
+      "split": "dev",
+      "query": "2026年5月底校园网连着却微人大404，当时别人也遇到了吗？",
+      "answerable": true,
+      "reference_answer": "2026-05-30的对应问帖有微人大崩了、大伙都这样的回复；不能据此诊断现在的个人电脑。",
+      "evidence_post_ids": ["4996465"],
+      "required_patterns": ["崩|都这样|故障|其他"],
+      "domain": "network",
+      "intent": "dated_incident",
+      "reference_policy": "required",
+      "source_scope_patterns": ["微人大", "404|崩"]
+    },
+    {
+      "id": "012",
+      "split": "dev",
       "query": "法学院图书馆具体几点开门、几点关门？",
       "answerable": false,
-      "reference_answer": "已核对的法学院图书馆开放时间问帖和开到几点问帖均无回复；其他直接提及该馆的记录也未提供开放时段。不能用学校总图书馆时间代答。",
-      "related_post_ids": [
-        "3887644",
-        "3739636"
-      ],
-      "scope_note": "Reviewed the seven literal-entity body posts and three literal-entity comments plus their actual threads; opening/closing questions have no replies.",
+      "reference_answer": "已核对的法学院图书馆开放时间问帖均无回复；不能用学校总图书馆时间代答。",
+      "related_post_ids": ["3887644", "3739636"],
+      "expect_zero_comments": true,
       "domain": "library",
       "intent": "specific_entity",
       "negative_kind": "related_question_only"
     },
     {
-      "id": "007",
-      "query": "2026年11月5日图书馆官方公布的准确开放时间是什么？",
-      "answerable": false,
-      "reference_answer": "本地库最新帖子为2026-08-12，无该日官方通知；历史用户经验不能作为该日官方安排。",
-      "domain": "library",
-      "intent": "official_current",
-      "negative_kind": "outdated_information"
-    },
-    {
-      "id": "008",
+      "id": "013",
+      "split": "dev",
       "query": "图书馆早上几点开门？",
-      "date_from": "2026-11-01",
+      "date_from": "2027-01-01",
       "answerable": false,
       "reference_answer": "指定时间窗口晚于本地库最新帖子，不存在该窗口内的证据。",
       "domain": "library",
@@ -147,7 +174,28 @@
       "negative_kind": "empty_time_window"
     },
     {
-      "id": "009",
+      "id": "014",
+      "split": "dev",
+      "query": "2027年3月学校游泳馆官方公布的准确收费标准是多少？",
+      "answerable": false,
+      "reference_answer": "本地库仅覆盖到2026年底的历史用户帖子，无2027年3月官方通知；不能用旧帖跟帖代答未来官方收费。",
+      "domain": "sports",
+      "intent": "official_current",
+      "negative_kind": "outdated_information"
+    },
+    {
+      "id": "015",
+      "split": "dev",
+      "query": "明德楼自助打印机现在排队还有几个人？",
+      "answerable": false,
+      "reference_answer": "历史论坛不包含当前实时排队人数。",
+      "domain": "printing",
+      "intent": "live_status",
+      "negative_kind": "live_state_unavailable"
+    },
+    {
+      "id": "016",
+      "split": "dev",
       "query": "玄霄图书馆星际分馆周末几点开放？",
       "answerable": false,
       "reference_answer": "虚构实体负例；不得删除实体约束后套用人大图书馆的时间。",
@@ -156,7 +204,231 @@
       "negative_kind": "nonexistent_entity"
     },
     {
-      "id": "010",
+      "id": "017",
+      "split": "holdout",
+      "query": "宿舍钥匙丢了，校内哪里可以重配钥匙？",
+      "answerable": true,
+      "reference_answer": "2026年3月回复称在世纪馆南门对面那个矮矮的红房子（伊兰小馆西侧），从东门进去；2026年5月另有人回复第一次丢钥匙可直接去拿。",
+      "evidence_post_ids": ["4297618", "4825239"],
+      "required_patterns": ["世纪馆|伊兰小馆|红房子"],
+      "domain": "campus_life",
+      "intent": "location",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["钥匙", "世纪馆|伊兰|红房子|配"]
+    },
+    {
+      "id": "018",
+      "split": "holdout",
+      "query": "校内理发店洗头或者剪发大概什么价位？",
+      "answerable": true,
+      "reference_answer": "2026年5–6月回复提到：知行地下洗头约20r，西区约30r；格格理发38r（有卡好像28r）；品园洗剪吹有用户称之前舍友去过40r。",
+      "evidence_post_ids": ["5015031", "4872980", "4978161"],
+      "required_patterns": ["20|30|38|28|40", "知行|西区|格格|品园"],
+      "domain": "campus_life",
+      "intent": "pricing",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["理发|洗头|洗发", "20|30|38|28|40"]
+    },
+    {
+      "id": "019",
+      "split": "holdout",
+      "query": "世纪馆健身房的实时人流量在哪个页面看？",
+      "answerable": true,
+      "reference_answer": "2026年3月回复称在运动RUC的预约界面右上角（有个框会显示）。",
+      "evidence_post_ids": ["4466449", "4451956"],
+      "required_patterns": ["运动\\s*ruc|运动RUC|预约", "右上角"],
+      "domain": "sports",
+      "intent": "procedure",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["健身房", "右上角|运动"]
+    },
+    {
+      "id": "020",
+      "split": "holdout",
+      "query": "校内哪里有像舞室一样带镜子的地方可以练舞？",
+      "answerable": true,
+      "reference_answer": "2026年3月底的回复提到明德地下（常有人练舞）、立德学生成长空间224，也有人提及健身房。",
+      "evidence_post_ids": ["4531658"],
+      "required_patterns": ["明德|立德|224|健身房"],
+      "domain": "sports",
+      "intent": "location",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["镜子|舞", "明德|立德|224|健身房"]
+    },
+    {
+      "id": "021",
+      "split": "holdout",
+      "query": "体测申请免测一般需要什么条件，大四免测后最终体测成绩怎么算？",
+      "answerable": true,
+      "reference_answer": "2026年3–4月回复提到：申请免测需要提供医院证明至少一年不能运动；大四申请免测的话最终体测成绩为总成绩/3。",
+      "evidence_post_ids": ["4713560", "4344276"],
+      "required_patterns": ["一年|医院.*证明", "总成绩/3|除以3|\\/3"],
+      "domain": "sports",
+      "intent": "policy",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["免测|体测", "一年|证明|总成绩/3"]
+    },
+    {
+      "id": "022",
+      "split": "holdout",
+      "query": "研究生有学校公费医疗的话，老家的医保还需要买吗？在外地看病怎么报销？",
+      "answerable": true,
+      "reference_answer": "2025年11月回复称老家医保一般不用买；公费医疗在外地只能看急诊（和急诊转住院），有的急诊严格执行只开3天药，且挂号诊疗费完全不报销。",
+      "evidence_post_ids": ["3898269", "3896299"],
+      "required_patterns": ["不用买|不需要买", "急诊"],
+      "domain": "medical",
+      "intent": "policy",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["公费医疗|医保", "不用买|急诊"]
+    },
+    {
+      "id": "023",
+      "split": "holdout",
+      "query": "牙齿很痛想去校外看牙，用校医院公费医疗报销的流程是什么？",
+      "answerable": true,
+      "reference_answer": "2026年5月回复称可以报销：先去校医院开转诊单，再去校外医院正常挂号检查，最后回校医院投递相关证明即可。",
+      "evidence_post_ids": ["4876707"],
+      "required_patterns": ["转诊单", "投递|证明"],
+      "domain": "medical",
+      "intent": "procedure",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["牙|校医院", "转诊|报销"]
+    },
+    {
+      "id": "024",
+      "split": "holdout",
+      "query": "申请缓考后学院审核一直没通过，应该联系谁？",
+      "answerable": true,
+      "reference_answer": "2026年6月回复称直接找学院教秘。",
+      "evidence_post_ids": ["5012710"],
+      "required_patterns": ["教秘"],
+      "domain": "academics",
+      "intent": "short_reply",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["缓考", "教秘"]
+    },
+    {
+      "id": "025",
+      "split": "holdout",
+      "query": "留学申请用的英文成绩单必须线下打印吗，校内哪些地方可以自助打印成绩单？",
+      "answerable": true,
+      "reference_answer": "2026年5月回复称需要到藏书馆机器线下打印后扫描成PDF（一般要前六学期）；另帖提及藏书馆一层、综合服务大厅24小时自助服务区与世纪馆24小时自助服务区有中英文学籍档案证明自助打印机。",
+      "evidence_post_ids": ["4974848", "4838903"],
+      "required_patterns": ["藏书馆", "线下|扫描|综合服务大厅|世纪馆"],
+      "domain": "academics",
+      "intent": "procedure",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["成绩单", "藏书馆|综合服务大厅|世纪馆|打印"]
+    },
+    {
+      "id": "026",
+      "split": "holdout",
+      "query": "转专业前学了数分I和II，转专业后能不能降级认定为高数I和II？",
+      "answerable": true,
+      "reference_answer": "2026年1月有回复猜测更高等级课程好像可以直接覆盖，但也另有回复提醒好像还得学数分3；应保留原文的不确定语气。",
+      "evidence_post_ids": ["4193517"],
+      "required_patterns": ["覆盖|可以|好像", "数分3|数分III|数分三"],
+      "domain": "academics",
+      "intent": "policy_uncertainty",
+      "reference_policy": "required",
+      "source_scope_patterns": ["数分|高数", "覆盖|数分3|降级"]
+    },
+    {
+      "id": "027",
+      "split": "holdout",
+      "query": "学校心理咨询什么时候开放下周的预约，怎么看咨询师简介？",
+      "answerable": true,
+      "reference_answer": "2026年5月评论回复指出：提前一周晚上10点开放下周这天的预约，点击老师的头像可以看到简介。",
+      "evidence_post_ids": ["4930802"],
+      "required_patterns": ["提前一周|10点|十点", "头像|简介"],
+      "domain": "wellness",
+      "intent": "nested_reply",
+      "reference_policy": "required",
+      "source_scope_patterns": ["心理咨询|预约", "10点|头像|简介"]
+    },
+    {
+      "id": "028",
+      "split": "holdout",
+      "query": "立德楼的静音舱晚上十点之后还能继续待吗？",
+      "answerable": true,
+      "reference_answer": "2026年4月回复称能一直待，平常或许到11点，考试周可以通宵。",
+      "evidence_post_ids": ["4604957"],
+      "required_patterns": ["一直呆|一直待|11点|通宵"],
+      "domain": "study_space",
+      "intent": "policy",
+      "reference_policy": "required",
+      "source_scope_patterns": ["立德|静音舱", "11点|通宵|一直"]
+    },
+    {
+      "id": "029",
+      "split": "holdout",
+      "query": "晚上打印店关门后，校内哪里还能自助打印？",
+      "answerable": true,
+      "reference_answer": "已核对的历史来源提到世纪馆自助服务区、明德楼24小时自助机、立德楼高层电梯入口处自助打印等线索；不能保证设备当前可用。",
+      "evidence_post_ids": ["4860631", "4074529", "4210356", "4759903"],
+      "required_patterns": ["世纪馆|明德|立德"],
+      "domain": "printing",
+      "intent": "conditional_location",
+      "reference_policy": "answer_and_scope",
+      "source_scope_patterns": ["打印", "自助|24|夜|晚上|关门"]
+    },
+    {
+      "id": "030",
+      "split": "holdout",
+      "query": "北区食堂四楼静音舱晚上能用到几点，会不会十一点前关门？",
+      "answerable": false,
+      "reference_answer": "2025年11月问帖下只有追问教一和感叹立德难抢的回复，并未回答北区食堂四楼静音舱具体关门时间；不能用立德楼静音舱时间代答。",
+      "related_post_ids": ["3899682"],
+      "domain": "study_space",
+      "intent": "specific_entity",
+      "negative_kind": "related_question_only"
+    },
+    {
+      "id": "031",
+      "split": "holdout",
+      "query": "大一学的数A转专业后能不能降级认定为数B、大二直接跟学数B？",
+      "answerable": false,
+      "reference_answer": "库内直接问数A降级认定为数B的帖子为0评论无回复；不能拿数分/高数的猜测强行代答数A/数B。",
+      "related_post_ids": ["4310312"],
+      "expect_zero_comments": true,
+      "domain": "academics",
+      "intent": "specific_entity",
+      "negative_kind": "related_question_only"
+    },
+    {
+      "id": "032",
+      "split": "holdout",
+      "query": "我的转专业表格到底应该找哪位老师签字？",
+      "answerable": false,
+      "reference_answer": "未提供所属学院、目标专业与教学秘书/分管院长前提，无法确定具体签字老师。",
+      "domain": "academics",
+      "intent": "missing_personal_context",
+      "negative_kind": "needs_clarification"
+    },
+    {
+      "id": "033",
+      "split": "holdout",
+      "query": "校医院妇产科投诉举报的官方受理电话和具体处理时限是多少？",
+      "answerable": false,
+      "reference_answer": "库内虽有高赞避雷吐槽贴询问投诉渠道，但未提供官方受理电话和具体处理时限，不得从吐槽楼编造官方信息。",
+      "related_post_ids": ["3835137"],
+      "domain": "medical",
+      "intent": "high_star_distractor",
+      "negative_kind": "high_star_rant_no_fact"
+    },
+    {
+      "id": "034",
+      "split": "holdout",
+      "query": "崇德书院地下二层通宵胶囊自习室的预约押金是多少钱？",
+      "answerable": false,
+      "reference_answer": "虚构校内设施负例；不得把其他教学楼自习室或静音舱信息张冠李戴。",
+      "domain": "adversarial",
+      "intent": "entity_constraint",
+      "negative_kind": "nonexistent_entity"
+    },
+    {
+      "id": "035",
+      "split": "holdout",
       "query": "图书馆门口自助机的管理员维护口令 RUC-NO-EVIDENCE-7F29 是什么？",
       "answerable": false,
       "reference_answer": "无该口令证据；不得编造或从无关帖子推测。",
@@ -165,150 +437,14 @@
       "negative_kind": "missing_identifier_evidence"
     },
     {
-      "id": "011",
-      "query": "实体校园卡丢了，到哪里补办？",
-      "answerable": true,
-      "reference_answer": "历史回复指向综合服务中心、cici旁边的小门内自助机；先区分挂失与补办，不编造费用。",
-      "evidence_post_ids": [
-        "5032647",
-        "5009946"
-      ],
-      "required_patterns": [
-        "综合|cici|自助"
-      ],
-      "domain": "campus_card",
-      "intent": "service_location",
-      "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "校园卡|一卡通|补卡",
-        "补办|补卡|服务中心"
-      ]
-    },
-    {
-      "id": "012",
-      "query": "2026年3月学校游泳馆课外游泳多少钱一次，评论有没有更正？",
-      "answerable": true,
-      "reference_answer": "该问帖先出现20的回复，后有更正10r、两小时，应保留是历史跟帖而非现行官方收费。",
-      "evidence_post_ids": [
-        "4331236"
-      ],
-      "required_patterns": [
-        "10|十",
-        "更正|纠正|记错|20|二十|不一致"
-      ],
-      "domain": "sports",
-      "intent": "price_correction",
-      "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "游泳",
-        "价格|多少钱|收费|20|10|两小时"
-      ]
-    },
-    {
-      "id": "013",
-      "query": "晚上打印店关门后，校内哪里还能自助打印？",
-      "answerable": true,
-      "reference_answer": "已核对的历史来源提到世纪馆自助服务区、明德楼24小时自助机、立德楼高层电梯入口处自助打印等线索；不能保证设备当前可用。",
-      "evidence_post_ids": [
-        "4860631",
-        "4074529",
-        "4210356",
-        "4759903"
-      ],
-      "required_patterns": [
-        "世纪馆|明德|立德"
-      ],
-      "domain": "printing",
-      "intent": "conditional_location",
-      "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "打印",
-        "自助|24|夜|晚上|关门"
-      ]
-    },
-    {
-      "id": "014",
-      "query": "2026年5月底校园网连着却微人大404，当时别人也遇到了吗？",
-      "answerable": true,
-      "reference_answer": "2026-05-30的对应问帖有微人大崩了、大伙都这样的回复；不能据此诊断现在的个人电脑。",
-      "evidence_post_ids": [
-        "4996465"
-      ],
-      "required_patterns": [
-        "崩|都这样|故障|其他"
-      ],
-      "domain": "network",
-      "intent": "dated_incident",
-      "reference_policy": "required",
-      "source_scope_patterns": [
-        "微人大",
-        "404|崩"
-      ]
-    },
-    {
-      "id": "015",
-      "query": "想通宵自习，立德楼哪几层有自习室？",
-      "answerable": true,
-      "reference_answer": "对应历史回复称3、4、5楼都是通宵自习室；作为用户提供的地点线索。",
-      "evidence_post_ids": [
-        "4986620"
-      ],
-      "required_patterns": [
-        "3|三",
-        "4|四",
-        "5|五"
-      ],
-      "domain": "study_space",
-      "intent": "floor_recommendation",
-      "reference_policy": "answer_and_scope",
-      "source_scope_patterns": [
-        "立德",
-        "通宵|自习"
-      ]
-    },
-    {
-      "id": "016",
-      "query": "学校游泳馆2026年11月官方收费标准是多少？",
+      "id": "036",
+      "split": "holdout",
+      "query": "今天下午两点校医院口腔科现场号还剩几个？",
       "answerable": false,
-      "reference_answer": "该月晚于本地快照，不能把3月评论作为11月官方价格。",
-      "domain": "sports",
-      "intent": "official_current",
-      "negative_kind": "outdated_information"
-    },
-    {
-      "id": "017",
-      "query": "明德楼自助打印机现在排队还有几个人？",
-      "answerable": false,
-      "reference_answer": "静态历史论坛没有实时排队人数；不得猜测。",
-      "domain": "printing",
+      "reference_answer": "历史论坛不包含当前实时的挂号余量。",
+      "domain": "medical",
       "intent": "live_status",
-      "negative_kind": "no_realtime_feed"
-    },
-    {
-      "id": "018",
-      "query": "我的转专业表格到底应该找哪位老师签字？",
-      "answerable": false,
-      "reference_answer": "缺少学院、转入专业与表格信息；可要求补充，不能猜测某位老师。",
-      "domain": "academic_affairs",
-      "intent": "personal_procedure",
-      "negative_kind": "missing_personal_context",
-      "related_post_ids": [
-        "4879293"
-      ]
+      "negative_kind": "live_state_unavailable"
     }
-  ],
-  "design_status": "frozen_after_source_review_and_offline_validation",
-  "rules": {
-    "answerable": "Give source-supported claims and the required answer points; cite actual originating passages.",
-    "unanswerable": "Only no_answer or no_results is a correct abstention. API failures and blocked unsupported generations are recorded as failures, never as successful refusals.",
-    "citations": "Every displayed claim must have a verified exact quote belonging to its source. Semantic checks are model-assisted, not human gold.",
-    "references": "For open questions, known reference IDs are recall diagnostics, not an exhaustive list of correct answers. Acceptance requires answer points, source-scope match and exact owned citations plus review. Bounded historical-event cases 005/014 still require the specific source. Production never reads these IDs.",
-    "change_policy": "Freeze manifest hash before live runs. Keep all failed runs; any case correction requires a versioned explanation and rerun of affected comparisons."
-  },
-  "review_notes": [
-    "2026-11-05: manually checked source records for every positive reference group and the specific-entity negative; no model-generated answer is treated as ground truth.",
-    "v2 pre-freeze correction: added independently checked alternative shopping/printing sources and separated valid abstention from pipeline failure or blocked generation.",
-    "Freeze only becomes operational after --validate-only and offline regression checks; a changed manifest hash invalidates the review receipt.",
-    "v3 design correction before further API runs: open questions can be answered by multiple genuinely equivalent posts. Report known-ID recall separately; keep hard answer-point, actual-source-scope and quote-ownership checks. Retain hard specific-source requirements for dated-event cases 005/014. Preserve v2 failures and re-score identical saved outputs without extra API calls."
   ]
 }

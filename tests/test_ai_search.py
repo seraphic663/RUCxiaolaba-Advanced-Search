@@ -35,8 +35,7 @@ def fake_ai_content(messages):
         result = {"queries": ["图书馆", "自习"]}
     elif "任务：rank" in task:
         result = {"answerable": True, "ranking": [
-            {"post_id": candidate["post_id"], "relevance": 3,
-             "evidence_ids": [p["id"] for p in candidate["passages"]], "supports_answer": True}
+            {"post_id": candidate["post_id"], "relevance": 3, "supports_answer": True}
             for candidate in data["candidates"][:4]
         ]}
     elif "任务：answer" in task:
@@ -152,7 +151,8 @@ def test_real_http_chat_contract_rewrite_fusion_citations_and_usage(config, upst
     assert records[0][2]["model"] == "deepseek-flash"
     assert records[0][2]["thinking"] == {"type": "disabled"}
     evidence = json.loads(records[1][2]["messages"][-1]["content"])["candidates"]
-    assert evidence and any(any(p["kind"] == "comment" for p in source["passages"]) for source in evidence)
+    assert evidence and any(source.get("cmts") for source in evidence)
+    assert all("passages" not in source for source in evidence)
     assert "real_user_id" not in json.dumps(evidence)
     assert "show_user_id" not in json.dumps(evidence)
     assert "show_user_name" not in json.dumps(evidence)
