@@ -80,6 +80,8 @@ __ADMIN_AI_SEARCH_CSS__
 <script>__SHARED_UI_JS__
 __ADMIN_AI_COMMON_JS__
 (function() {
+  function aiEl(id) { return document.getElementById(id); }
+  function aiEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   var isAdmin = __IS_ADMIN_JSON__;
   var aiEnabled = __AI_ENABLED_JSON__;
   var commentsSearchAllowed = __COMMENTS_SEARCH_JSON__;
