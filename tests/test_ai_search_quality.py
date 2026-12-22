@@ -454,8 +454,11 @@ def test_ui_templates_highlight_inline_without_separate_quoted_section():
     root = Path(__file__).resolve().parents[1]
     admin_js = (root / "app/templates/admin_ai_search.js").read_text(encoding="utf-8")
     public_html = (root / "app/templates/public_ai_search.html").read_text(encoding="utf-8")
+    common_js = (root / "app/templates/admin_ai_common.js").read_text(encoding="utf-8")
     assert "回答引用的原文" not in admin_js
     assert "回答引用的原文" not in public_html
-    assert "cited-quote" in admin_js and "is-cited" in admin_js
-    assert "cited-quote" in public_html and "is-cited" in public_html
+    assert "cited-quote" in common_js and "is-cited" in admin_js
+    assert "cited-quote" in public_html and "is-cited" in public_html and "is-cited" in common_js
+    assert "renderAiCommentTree" in admin_js and "renderAiCommentTree" in public_html
+    assert "buildAiCommentTree" in common_js and "renderAiCommentTree" in common_js
 

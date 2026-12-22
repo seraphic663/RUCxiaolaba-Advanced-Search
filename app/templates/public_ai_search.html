@@ -257,21 +257,16 @@ __ADMIN_AI_COMMON_JS__
           comments.push({id: parts[2] || '', time: c.time || '', content: c.quote || '', parent_id: '', parent_content: c.context || ''});
         }
       });
-      if (comments.length) {
-        body += '<details open><summary>评论证据与上下文 · ' + comments.length + ' 条</summary>';
-        comments.forEach(function(c) {
-          var cid = c.id || c.comment_id || '';
-          var cQuotes = citedMap['c:' + src.post_id + ':' + cid];
-          var cMeta = [c.time || c.create_time, cid ? '评论 #' + cid : '', c.parent_id ? '回复评论 #' + c.parent_id : ''].filter(Boolean).join(' · ');
-          body += '<blockquote class="source-comment' + (cQuotes ? ' is-cited' : '') + '">'
-            + '<small>' + aiEsc(cMeta) + (cQuotes ? '<span class="cited-badge">已引用</span>' : '') + '</small>'
-            + highlightHtml(c.content || c.detail || c.text || '', cQuotes)
-            + (c.parent_content ? '<small>所回复的原评论：' + aiEsc(c.parent_content) + '</small>' : '')
-            + '</blockquote>';
-        });
-        body += '</details>';
-      }
       card.innerHTML = body;
+      if (comments.length) {
+        var details = document.createElement('details');
+        details.open = true;
+        var summaryEl = document.createElement('summary');
+        summaryEl.textContent = '评论证据与上下文 · ' + comments.length + ' 条';
+        details.appendChild(summaryEl);
+        details.appendChild(renderAiCommentTree(comments, src.post_id, citedMap));
+        card.appendChild(details);
+      }
       srcBox.appendChild(card);
     });
 

@@ -122,36 +122,7 @@ function renderAiAnswer(answer, sources, status) {
   });
 }
 function appendHighlightedText(parent, fullText, quotes) {
-  var text = String(fullText || '');
-  if (!text) return;
-  var ranges = [];
-  (quotes || []).forEach(function(q) {
-    var needle = String(q || '').trim();
-    if (!needle) return;
-    var idx = text.indexOf(needle);
-    if (idx < 0) idx = text.toLowerCase().indexOf(needle.toLowerCase());
-    if (idx >= 0) ranges.push([idx, idx + needle.length]);
-  });
-  if (!ranges.length) {
-    parent.append(document.createTextNode(text));
-    return;
-  }
-  ranges.sort(function(a, b) { return a[0] - b[0]; });
-  var merged = [];
-  ranges.forEach(function(r) {
-    if (!merged.length || r[0] > merged[merged.length - 1][1]) {
-      merged.push([r[0], r[1]]);
-    } else if (r[1] > merged[merged.length - 1][1]) {
-      merged[merged.length - 1][1] = r[1];
-    }
-  });
-  var pos = 0;
-  merged.forEach(function(r) {
-    if (r[0] > pos) parent.append(document.createTextNode(text.slice(pos, r[0])));
-    parent.append(aiNode('mark', text.slice(r[0], r[1]), 'cited-quote'));
-    pos = r[1];
-  });
-  if (pos < text.length) parent.append(document.createTextNode(text.slice(pos)));
+  return aiAppendHighlightedText(parent, fullText, quotes);
 }
 function renderAiSources(sources) {
   var target = aiElement('ai-sources');
@@ -197,17 +168,7 @@ function renderAiSources(sources) {
       var details = aiNode('details');
       details.open = true;
       details.append(aiNode('summary', '评论证据与上下文 · ' + comments.length + ' 条'));
-      comments.forEach(function(comment) {
-        var cmtId = 'c:' + source.post_id + ':' + comment.id;
-        var cmtQuotes = citedMap[cmtId];
-        var item = aiNode('blockquote', undefined, cmtQuotes ? 'source-comment is-cited' : 'source-comment');
-        var meta = aiNode('small', [comment.time, comment.id ? '评论 #' + comment.id : '', comment.parent_id ? '回复评论 #' + comment.parent_id : ''].filter(Boolean).join(' · '));
-        if (cmtQuotes) meta.append(aiNode('span', '已引用', 'cited-badge'));
-        item.append(meta);
-        appendHighlightedText(item, comment.content, cmtQuotes);
-        if (comment.parent_content) item.append(aiNode('small', '所回复的原评论：' + comment.parent_content));
-        details.append(item);
-      });
+      details.append(renderAiCommentTree(comments, source.post_id, citedMap));
       card.append(details);
     }
     target.append(card);
