@@ -143,3 +143,26 @@ def test_records_requested_cookie_mode_without_value(monkeypatch, tmp_path):
     status = json.loads(module.STATUS_FILE.read_text(encoding="utf-8"))
     assert status["cookie_label"] == "old"
     assert "fresh" not in module.STATUS_FILE.read_text(encoding="utf-8")
+
+
+def test_strips_comma_folded_cookie_attributes_and_keeps_validated_status_on_polling(monkeypatch, tmp_path):
+    module = load_filter(monkeypatch, tmp_path)
+    flow = FakeFlow(
+        "tok123, expires=Sat, 25-Dec-2027 00:00:00 GMT",
+        {"code": "0000"},
+        parsed=False,
+        cookie_name="ys_ysxy_sess_2",
+    )
+    assert module.save_session_cookie(flow) is True
+    module.response(flow)
+    assert module.COOKIE_FILE.read_text(encoding="utf-8") == "ys_ysxy_sess_2=tok123\n"
+    assert json.loads(module.STATUS_FILE.read_text(encoding="utf-8"))["state"] == "validated"
+
+    # Subsequent background polling on non-auth-validation endpoint with code=0000
+    # must NOT overwrite validated state with "rejected".
+    poll_flow = FakeFlow("tok123", {"code": "0000"}, cookie_name="ys_ysxy_sess_2")
+    poll_flow.request.path = "/friend/chat/count"
+    poll_flow.request.pretty_path = "/friend/chat/count"
+    module.save_session_cookie(poll_flow)
+    module.response(poll_flow)
+    assert json.loads(module.STATUS_FILE.read_text(encoding="utf-8"))["state"] != "rejected"

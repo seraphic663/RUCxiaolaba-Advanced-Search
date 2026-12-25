@@ -39,7 +39,12 @@ def load_cookie(config_path: str | Path) -> str:
         for cookie_name in SESSION_COOKIE_NAMES:
             marker = f"{cookie_name}="
             if marker in line:
-                value = line.split(marker, 1)[1].split(";", 1)[0].strip()
+                value = (
+                    line.split(marker, 1)[1]
+                    .split(";", 1)[0]
+                    .split(",", 1)[0]
+                    .strip()
+                )
                 if value:
                     return value
     raise RuntimeError(f"cookie not found in {path}")

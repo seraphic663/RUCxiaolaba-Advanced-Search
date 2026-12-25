@@ -111,7 +111,7 @@ def _extract_cookie_from_headers(raw_headers: list[str]) -> tuple[str, str]:
         for item in raw_header.split(";"):
             name, sep, value = item.strip().partition("=")
             name = name.strip()
-            value = value.strip()
+            value = value.split(",", 1)[0].strip()
             if sep and name and value:
                 pairs.append((name, value))
     # 1. Prefer session-like cookie names that are NOT in the legacy list if a newer one exists,
@@ -366,7 +366,7 @@ def response(flow: http.HTTPFlow) -> None:
                     **extra,
                 )
                 ctx.log.info("[capture] own session validated and saved locally")
-        elif _response_code(response_text) or status >= 400:
+        elif (not _success_code(response_text)) and (_response_code(response_text) or status >= 400):
             _write_status(
                 "rejected",
                 captured_at=_now(),
