@@ -331,8 +331,28 @@ def response(flow: http.HTTPFlow) -> None:
             _atomic_write(CANDIDATE_FILE, f"{cookie_name}={cookie}\n")
     if cookie and flow.request.pretty_host.lower() == COOKIE_HOST:
         req_path = _request_path(flow)
+        upstream_uid = ""
+        upstream_name = ""
+        if req_path in {"/ysxy/user/personal", "/weixin/weinxinlogin"} and response_text:
+            try:
+                data = (json.loads(response_text) or {}).get("data") or {}
+                if isinstance(data, dict):
+                    upstream_uid = str(data.get("uid") or data.get("id") or "").strip()
+                    upstream_name = str(data.get("name") or "").strip()
+            except Exception:
+                pass
+            if upstream_uid:
+                ctx.log.info(
+                    f"[capture] observed upstream account uid={upstream_uid}"
+                    + (f" name={upstream_name}" if upstream_name else "")
+                )
         if _success_code(response_text) and req_path in AUTH_VALIDATION_PATHS:
             if _promote_candidate(cookie_name, cookie):
+                extra = {}
+                if upstream_uid:
+                    extra["upstream_uid"] = upstream_uid
+                if upstream_name:
+                    extra["upstream_name"] = upstream_name
                 _write_status(
                     "validated",
                     captured_at=_now(),
@@ -343,6 +363,7 @@ def response(flow: http.HTTPFlow) -> None:
                     path=_request_path(flow),
                     cookie_name=cookie_name,
                     response_status=status,
+                    **extra,
                 )
                 ctx.log.info("[capture] own session validated and saved locally")
         elif _response_code(response_text) or status >= 400:

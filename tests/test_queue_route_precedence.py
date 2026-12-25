@@ -238,6 +238,86 @@ class QueueRoutePrecedenceTest(unittest.TestCase):
         # 3) Within T1, higher delta (201: +18) beats low delta (206: +1)
         self.assertEqual(ids[4:], ["201", "206"])
 
+    def test_stale_partial_phantom_delta_does_not_starve_real_t1_comment_growth(self):
+        from datetime import datetime, timedelta, timezone
+
+        china_tz = timezone(timedelta(hours=8))
+        now_bj = datetime.now(china_tz)
+        t_recent = (now_bj - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        t_mid = (now_bj - timedelta(hours=20)).strftime("%Y-%m-%d %H:%M:%S")
+
+        with SQLitePostStore(self.db) as store:
+            # Stale partial post: list=80, db=40 (40 deleted upstream comments),
+            # already probed at list=80 -> 0 real new comments since last attempt.
+            store.upsert_post(
+                {"id": "301", "content": "stale partial", "create_time": t_mid, "comment_count": 40},
+                [],
+                commit=False,
+            )
+            store.conn.execute("update posts set crawl_status='partial' where id='301'")
+            store.enqueue_crawler_candidate(
+                post_id="301",
+                source="lists2",
+                priority=0,
+                list_create_time=t_mid,
+                list_update_time=t_recent,
+                list_comment_count=80,
+                db_comment_count=40,
+                reason="comment_changed|comment_rows_incomplete",
+                commit=False,
+            )
+            store.conn.execute(
+                "update crawler_queue set last_attempt_list_comment_count=80 where post_id='301'"
+            )
+
+            # Active full post with just +2 genuine new comments
+            store.upsert_post(
+                {"id": "302", "content": "active full", "create_time": t_mid, "comment_count": 3},
+                [],
+                commit=False,
+            )
+            store.enqueue_crawler_candidate(
+                post_id="302",
+                source="lists2",
+                priority=0,
+                list_create_time=t_mid,
+                list_update_time=t_recent,
+                list_comment_count=5,
+                db_comment_count=3,
+                reason="comment_changed",
+                commit=False,
+            )
+
+            # Partial post that genuinely grew from 80 -> 82 since last attempt
+            store.upsert_post(
+                {"id": "303", "content": "growing partial", "create_time": t_mid, "comment_count": 40},
+                [],
+                commit=False,
+            )
+            store.conn.execute("update posts set crawl_status='partial' where id='303'")
+            store.enqueue_crawler_candidate(
+                post_id="303",
+                source="lists2",
+                priority=0,
+                list_create_time=t_mid,
+                list_update_time=t_recent,
+                list_comment_count=82,
+                db_comment_count=40,
+                reason="comment_changed|comment_rows_incomplete",
+                commit=False,
+            )
+            store.conn.execute(
+                "update crawler_queue set last_attempt_list_comment_count=80 where post_id='303'"
+            )
+            store.conn.commit()
+
+            rows = store.next_crawler_queue_items(3, refresh_limit=3)
+
+        ids = [row["post_id"] for row in rows]
+        # Both genuine +2 growth posts (302, 303) must precede stale phantom-delta partial (301)
+        self.assertEqual(ids[2], "301")
+        self.assertEqual(set(ids[:2]), {"302", "303"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2562,18 +2562,30 @@ class SQLitePostStore:
             "max(0, coalesce(crawler_queue.list_comment_count, 0) "
             "- coalesce(crawler_queue.db_comment_count, 0))"
         )
+        effective_delta_t1 = (
+            "max(0, coalesce(crawler_queue.list_comment_count, 0) - max("
+            "coalesce(crawler_queue.db_comment_count, 0), "
+            "case when coalesce(p.crawl_status, '') = 'partial' "
+            "then coalesce(crawler_queue.last_attempt_list_comment_count, 0) "
+            "else 0 end))"
+        )
         cmts_expr = "min(50, max(0, coalesce(crawler_queue.list_comment_count, 0)))"
         age_hours_expr = (
             f"case when {activity_time} != '' "
-            f"then max(0.0, (julianday(?) - julianday({activity_time})) * 24.0) "
+            f"then max(0.0, (julianday('{now_bj}') - julianday({activity_time})) * 24.0) "
             "else 720.0 end"
         )
         score_t0 = (
             f"(({delta_expr}) * 3.0 + ({cmts_expr}) * 1.2 "
-            f"+ 36.0 / (1.0 + ({age_hours_expr}) / 24.0))"
+            f"+ 36.0 / (1.0 + ({age_hours_expr}) / 24.0) "
+            f"+ 48.0 / (1.0 + ({age_hours_expr}) / 168.0))"
         )
+        # Active T1 rows with genuine unprobed comment growth (effective_delta_t1 > 0)
+        # always outrank stale partial retries whose phantom list-db gap has not grown
+        # since last_attempt_list_comment_count (+1000 tier offset).
         score_t1 = (
-            f"(({delta_expr}) * 4.0 + ({cmts_expr}) * 0.5 "
+            f"((case when ({effective_delta_t1}) > 0 then 1000.0 else 0.0 end) "
+            f"+ ({effective_delta_t1}) * 4.0 + ({cmts_expr}) * 0.5 "
             f"+ 24.0 / (1.0 + ({age_hours_expr}) / 24.0))"
         )
 
@@ -2605,7 +2617,7 @@ class SQLitePostStore:
                 cast(crawler_queue.post_id as integer) desc
             limit ?
             """,
-                (now_text(), *queue_filter_params, now_bj, now_bj, limit),
+                (now_text(), *queue_filter_params, limit),
             ).fetchall()
 
         selected: list[sqlite3.Row] = []
@@ -2628,7 +2640,6 @@ class SQLitePostStore:
                 placeholders = ",".join("?" for _ in selected_ids)
                 exclude = f" and crawler_queue.post_id not in ({placeholders})"
                 params.extend(sorted(selected_ids))
-            params.append(now_bj)
             params.append(min(lane_limit, limit - len(selected)))
             rows = self.conn.execute(
                 f"""
